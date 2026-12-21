@@ -254,6 +254,7 @@ public class Main extends Activity {
                         ready =
                             status == 0 && voice != null && voice.setLanguage(Locale.JAPAN) >= 0));
     current = b.num("last", 0);
+    if (!b.range("scope").contains(current)) current = b.range("scope").get(0);
     Reminder.schedule(this);
     go(0);
   }
@@ -332,30 +333,121 @@ public class Main extends Activity {
     btn(
         "换一张学习卡",
         () -> {
-          current = (current + 1) % 46;
+          List<Integer> list = b.range("scope");
+          current = list.get((list.indexOf(current) + 1) % list.size());
           home();
         });
+  }
+
+  String scopeKey() {
+    StringBuilder result = new StringBuilder();
+    for (int i : b.range("scope")) result.append(b.id(i));
+    return result.toString();
+  }
+
+  Round pending(boolean old) {
+    StringBuilder alphabet = new StringBuilder();
+    for (int j = 0; j < b.words.size(); j++) alphabet.append(b.id(j));
+    return Round.read(
+        b.get(old ? "pendingReview" : "pendingNew", ""), b.day(), scopeKey(), alphabet.toString());
+  }
+
+  void checkpoint() {
+    if (mode >= 0) return;
+    String key = mode == -2 ? "pendingReview" : "pendingNew";
+    StringBuilder keys = new StringBuilder();
+    for (int j : pool) keys.append(b.id(j));
+    b.set(
+        key,
+        pos == pool.size() ? "" : Round.save(b.day(), scopeKey(), keys.toString(), pos, right));
+  }
+
+  List<Integer> mistakes() {
+    List<Integer> wrong = new ArrayList<>();
+    for (int j : b.range("scope")) if (b.num("retry" + b.id(j), 0) > 0) wrong.add(j);
+    Collections.shuffle(wrong);
+    wrong.sort((x, y) -> b.level(x) - b.level(y));
+    return wrong;
+  }
+
+  void notebook() {
+    reset("REVIEW");
+    title("错题本");
+    List<Integer> wrong = mistakes();
+    hint("当前范围还有 " + wrong.size() + " 个易错词。连续答对两次后移出。");
+    if (wrong.isEmpty()) {
+      btn("回到练习", this::study);
+      return;
+    }
+    gap();
+    button("再练一次   ·   " + Math.min(5, wrong.size()) + " 题", true, () -> begin(wrong, 4));
+    for (int j : wrong) {
+      String[] a = b.word(j);
+      rule();
+      title(a[0] + "   " + a[1] + "   " + a[2]);
+      text(a[3] + "    " + a[4] + "    " + a[5] + "    " + a[6]);
+      hint(a[7] + "   " + a[8]);
+      hint("掌握度 " + b.level(j) + "%    ·    还需答对 " + b.num("retry" + a[0], 0) + " 次");
+      pair("▷ 听单词", () -> say(a[4]), "▷ 听例句", () -> say(a[7]));
+    }
   }
 
   void tasks() {
     for (boolean old : new boolean[] {false, true}) {
       int count = candidates(old).size();
+      Round saved = pending(old);
       String msg =
-          done(old) ? "已完成" : count == 0 ? (old ? "次日开放" : "范围内已学完") : Math.min(5, count) + " 题";
+          saved != null
+              ? "继续 " + (saved.position + 1) + " / " + saved.questions.size()
+              : done(old)
+                  ? (count > 0 ? "已完成 · 加练" : "已完成")
+                  : count == 0 ? (old ? "次日开放" : "范围内已学完") : Math.min(5, count) + " 题";
       button(
           (old ? "02     复习旧词" : "01     学习新词") + "          " + msg,
-          !done(old) && count > 0,
+          saved != null || (!done(old) && count > 0),
           () -> start(old));
     }
     hint(b.day().equals(b.get("done", "")) ? "✓  今日已打卡" : "完成今天可用的两组即可打卡，无需计时。");
   }
 
+  void history() {
+    reset("WEEK");
+    title("最近七天");
+    hint("每日答题量与正确率   ·   含专项练习");
+    java.time.LocalDate today = java.time.LocalDate.now();
+    int max = 1;
+    for (int d = 0; d < 7; d++) max = Math.max(max, b.num("attempts" + today.minusDays(d), 0));
+    for (int d = 0; d < 7; d++) {
+      String date = today.minusDays(d).toString();
+      int n = b.num("attempts" + date, 0), ok = b.num("hits" + date, 0);
+      gap();
+      text(
+          (d == 0 ? "今天" : date.substring(5))
+              + "     "
+              + n
+              + " 题     "
+              + (n == 0 ? "—" : Math.round(100f * ok / n) + "%")
+              + (b.num("stamp" + date, 0) == 1 || date.equals(b.get("done", ""))
+                  ? "    ✓ 已打卡"
+                  : ""));
+      ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+      bar.setMax(max);
+      bar.setProgress(n);
+      bar.setProgressTintList(android.content.res.ColorStateList.valueOf(INK));
+      add(bar);
+    }
+    gap();
+    btn("回到练习", this::study);
+  }
+
   void study() {
     reset("PRACTICE");
     title("随手练习");
+    btn("近七天    ·    今日已答 " + b.num("attempts" + b.day(), 0) + " 题", this::history);
     hint("范围   /   " + b.get("scope", "あいうえお"));
     tasks();
     gap();
+    btn("错题本     /     " + mistakes().size() + " 个待巩固", this::notebook);
     btn("调整学习范围", () -> go(3));
     rule();
     text("专项练习");
@@ -378,7 +470,22 @@ public class Main extends Activity {
   boolean quiz;
 
   void start(boolean old) {
+    Round saved = pending(old);
+    if (saved != null) {
+      tab = 1;
+      pool = saved.questions;
+      pos = saved.position;
+      right = saved.correct;
+      mode = old ? -2 : -1;
+      quiz = true;
+      question();
+      return;
+    }
     List<Integer> list = candidates(old);
+    if (done(old) && list.isEmpty()) {
+      toast("本组已完成");
+      return;
+    }
     if (list.isEmpty()) {
       toast(old ? "明天可复习今天学过的词" : "请在词库扩大范围");
       return;
@@ -391,6 +498,7 @@ public class Main extends Activity {
     pool = list.subList(0, Math.min(5, list.size()));
     pos = right = 0;
     mode = m;
+    checkpoint();
     quiz = true;
     question();
   }
@@ -415,7 +523,7 @@ public class Main extends Activity {
   }
 
   void ask(int i) {
-    int m = mode < 0 ? (pos + seen(i)) % 4 : mode;
+    int m = (mode < 0 || mode == 4) ? (pos + seen(i)) % 4 : mode;
     String[] a = b.word(i);
     reset("练习    " + (pos + 1) + "  /  " + pool.size());
     title(new String[] {"选择读音", "听发音选词", "选择片假名", "选择中文"}[m]);
@@ -435,12 +543,11 @@ public class Main extends Activity {
     }
     gap();
     int col = new int[] {2, 3, 1, 6}[m];
-    List<Integer> ids = new ArrayList<>();
-    for (int j = 0; j < 46; j++) if (!a[col].equals(b.word(j)[col])) ids.add(j);
-    Collections.shuffle(ids);
-    ids = new ArrayList<>(ids.subList(0, 3));
-    ids.add(i);
-    Collections.shuffle(ids);
+    List<Integer> ids;
+    List<String> labels = new ArrayList<>();
+    for (String[] entry : b.words) labels.add(entry[col]);
+    ids = Round.options(labels, i, new Random());
+
     for (int j : ids) btn(b.word(j)[col], () -> answer(i, j == i));
   }
 
@@ -453,13 +560,19 @@ public class Main extends Activity {
 
   void answer(int i, boolean correct) {
     String k = b.id(i);
+    if (!quiz || pos >= pool.size() || pool.get(pos) != i) return;
     if (correct) right++;
+    int retry = Round.remaining(b.num("retry" + k, 0), correct);
+    b.put("retry" + k, retry);
+    b.put("attempts" + b.day(), b.num("attempts" + b.day(), 0) + 1);
+    if (correct) b.put("hits" + b.day(), b.num("hits" + b.day(), 0) + 1);
     if (seen(i) == 0) b.set("first" + k, b.day());
     b.put("seen" + k, seen(i) + 1);
     b.put("score" + k, Learning.update(b.level(i), correct));
     String[] a = b.word(i);
     reset("答案");
     title(correct ? "✓  答对了" : "再记一次");
+    if (retry > 0) hint("已记入错题本   ·   还需答对 " + retry + " 次");
     rule();
     title(a[0] + "    " + a[1] + "    " + a[2]);
     text(a[3] + "   " + a[4] + "   " + a[5] + "   " + a[6]);
@@ -468,7 +581,9 @@ public class Main extends Activity {
     hint("掌握度  " + b.level(i) + "%");
     gap();
     btn("▷   听一遍", () -> say(a[4]));
-    if (++pos == pool.size()) {
+    pos++;
+    checkpoint();
+    if (pos == pool.size()) {
       quiz = false;
       if (mode < 0) {
         if (!done(mode == -2)) {
@@ -482,14 +597,17 @@ public class Main extends Activity {
                   + " 组");
         }
         b.set(mode == -1 ? "new" : "review", b.day());
-        if ((done(true) || candidates(true).isEmpty())
-            && (done(false) || candidates(false).isEmpty())
+        if ((done(true) || (pending(true) == null && candidates(true).isEmpty()))
+            && (done(false) || (pending(false) == null && candidates(false).isEmpty()))
             && !b.day().equals(b.get("done", ""))) {
           b.set("done", b.day());
+          b.put("stamp" + b.day(), 1);
+          getSystemService(NotificationManager.class).cancel(2);
           b.put("days", b.num("days", 0) + 1);
         }
       }
       button("完成    " + right + " / " + pos + " 正确", true, () -> go(1));
+      if (!mistakes().isEmpty()) btn("巩固错题", this::notebook);
     } else button("下一题", true, this::question);
   }
 
@@ -573,6 +691,30 @@ public class Main extends Activity {
     int ticket = epoch, i = current;
     ImageView img = new ImageView(this);
     img.setBackground(paper(WHITE, 0xffdddddd));
+    img.setContentDescription("点按查看完整壁纸");
+    img.setOnClickListener(
+        v -> {
+          Dialog dialog =
+              new Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
+          ImageView full = new ImageView(this);
+          full.setBackgroundColor(INK);
+          full.setImageDrawable(img.getDrawable());
+          full.setOnClickListener(x -> dialog.dismiss());
+          dialog.setContentView(full);
+          dialog.show();
+          dialog.getWindow().setLayout(-1, -1);
+          dialog.getWindow().getDecorView().setSystemUiVisibility(5894);
+          work(
+              io,
+              () -> {
+                Bitmap pic = b.render(i, 1080);
+                ui(
+                    () -> {
+                      if (dialog.isShowing()) full.setImageBitmap(pic);
+                      else pic.recycle();
+                    });
+              });
+        });
     img.setPadding(2, 2, 2, 2);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(174), dp(363));
     lp.gravity = 17;
@@ -611,6 +753,37 @@ public class Main extends Activity {
             + (b.art(current).isEmpty() ? "黑白纸面" : "已关联插画"));
     preview();
     gap();
+    int style = b.num("caption", 1);
+    LinearLayout styles = box(true);
+    add(styles);
+    for (int j = 0; j < 2; j++) {
+      int choice = j;
+      cell(
+          styles,
+          action(
+              j == 0 ? "A   渐隐页脚" : "B   双栏便签",
+              style == j,
+              () -> {
+                b.put("caption", choice);
+                wall();
+              }));
+    }
+    int shift = b.num("shift", 0);
+    hint(
+        "点按图片放大   /   文字位置   ·   "
+            + (shift == 0 ? "底部安全线" : "上移 " + (-shift / 21) + "%")
+            + "    /    自动保存");
+    pair(
+        "↑  上移",
+        () -> {
+          b.put("shift", Math.max(-252, shift - 42));
+          wall();
+        },
+        "↓  下移",
+        () -> {
+          b.put("shift", Math.min(0, shift + 42));
+          wall();
+        });
     btn(b.role() + "    ·    切换学习伙伴", this::companions);
     onWall = true;
     progress = label(b.get("batch", ""), 13, MUTE);
@@ -1176,7 +1349,10 @@ public class Main extends Activity {
   }
 
   boolean number(String k) {
-    return k.matches("sessions:.{1,64}") || k.equals("days") || k.matches("(seen|score)[ぁ-ん]");
+    return k.matches("(hits|attempts|stamp)\\d{4}-\\d{2}-\\d{2}|retry[ぁ-ん]")
+        || k.matches("sessions:.{1,64}")
+        || k.equals("days")
+        || k.matches("(seen|score)[ぁ-ん]");
   }
 
   boolean field(String k) {
@@ -1220,7 +1396,11 @@ public class Main extends Activity {
                 if (!field(k)) continue;
                 if (number(k)) {
                   int n = o.getInt(k);
-                  if (n < 0 || n > (k.startsWith("score") ? 100 : 10000000))
+                  if (n < 0
+                      || n
+                          > (k.startsWith("retry")
+                              ? 2
+                              : k.startsWith("stamp") ? 1 : k.startsWith("score") ? 100 : 10000000))
                     throw new IOException();
                   ed.putInt(k, n);
                 } else {
@@ -1235,7 +1415,7 @@ public class Main extends Activity {
                   ed.putString(k, v);
                 }
               }
-              ed.apply();
+              ed.remove("pendingReview").remove("pendingNew").apply();
               ui(
                   () -> {
                     toast("导入完成");

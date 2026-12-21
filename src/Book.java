@@ -192,7 +192,7 @@ class Book {
     } catch (IOException ignored) {
     }
     if (b != null) {
-      boolean framed = art(i).matches("study-[012]-0[.]png");
+      boolean framed = art(i).matches("study-[12]-0[.]png");
       float scale =
           framed
               ? Math.min(1000f / b.getWidth(), (H * .635f - top) / (.84f * b.getHeight()))
@@ -213,21 +213,48 @@ class Book {
       line(g, t, a[0], 500, top + gap * .78f, gap * .77f, 800);
       t.setTextAlign(Paint.Align.LEFT);
     }
-    float y = H * .635f;
-    t.setColor(0xe6ffffff);
-    g.drawRoundRect(45, y, 955, H * .84f, 30, 30, t);
     g.save();
-    g.translate(95, y);
     g.scale(1, H / 2100);
-    t.setColor(Color.BLACK);
-    t.setFakeBoldText(true);
-    line(g, t, a[0] + "  " + a[1] + "   " + a[2], 0, 85, 74, 810);
-    t.setFakeBoldText(false);
-    line(g, t, a[3] + "    " + a[4] + "  /  " + kana(i) + "    " + a[5], 0, 165, 54, 810);
-    line(g, t, a[6], 0, 224, 43, 810);
-    g.drawLine(0, 250, 810, 250, t);
-    line(g, t, a[7], 0, 322, 49, 810);
-    line(g, t, a[8], 0, 388, 43, 810);
+    Caption.paint(
+        new Caption.Surface() {
+          public void fade(int start, int end) {
+            t.setShader(
+                new LinearGradient(
+                    0, start, 0, end, 0x00ffffff, 0xf2ffffff, Shader.TileMode.CLAMP));
+            g.drawRect(0, start, 1000, 2100, t);
+            t.setShader(null);
+          }
+
+          public void panel(int x, int y, int w, int h) {
+            t.setColor(0xeaffffff);
+            g.drawRoundRect(x, y, x + w, y + h, 24, 24, t);
+          }
+
+          public void rule(int x, int y, int x2, int y2) {
+            t.setColor(0x55000000);
+            t.setStrokeWidth(2);
+            g.drawLine(x, y, x2, y2, t);
+          }
+
+          public void label(
+              String value,
+              int x,
+              int baseline,
+              int width,
+              int size,
+              boolean bold,
+              boolean center,
+              int color) {
+            t.setColor(color);
+            t.setFakeBoldText(bold);
+            t.setTextAlign(center ? Paint.Align.CENTER : Paint.Align.LEFT);
+            line(g, t, value, center ? x + width / 2 : x, baseline, size, width);
+          }
+        },
+        a,
+        kana(i),
+        num("caption", 1) == 1,
+        num("shift", 0));
     g.restore();
     return out;
   }

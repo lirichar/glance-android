@@ -1,0 +1,82 @@
+package ink.glance.study;
+
+// Coordinates use a 1000 x 2100 page. The lower 16% stays free of type.
+final class Caption {
+  interface Surface {
+    void fade(int start, int end);
+
+    void panel(int x, int y, int w, int h);
+
+    void rule(int x, int y, int x2, int y2);
+
+    void label(
+        String value,
+        int x,
+        int baseline,
+        int width,
+        int size,
+        boolean bold,
+        boolean centered,
+        int color);
+  }
+
+  static final int INK = 0xff111316, GRAY = 0xff464950;
+
+  static void paint(Surface s, String[] a, String katakana, boolean card, int shift) {
+    int y = 1512 + shift;
+    String sounds = a[4] + "   /   " + katakana + "    " + a[5];
+    if (a[3].length() > 2
+        || a[4].length() > 3
+        || a[7].length() > 13
+        || a[8].length() + a[6].length() > 13) {
+      int rows = (a[7].length() > 18 ? 2 : 1) + (a[8].length() > 20 ? 2 : 1);
+      int h = 178 + rows * 51;
+      y = 1762 + shift - h;
+      if (card) s.panel(43, y, 914, h);
+      else s.fade(y - 126, y + 50);
+      s.label(a[0] + " " + a[1] + "  " + a[2], 83, y + 65, 258, 56, true, false, INK);
+      s.rule(373, y + 24, 373, y + 71);
+      s.label(a[3] + "   ·   " + a[6], 412, y + 64, 498, 51, true, false, INK);
+      s.label(sounds, 83, y + 124, 834, 42, false, false, GRAY);
+      int line = y + 192;
+      for (int index : new int[] {7, 8}) {
+        String phrase = a[index].replace('\n', ' ');
+        int lines = phrase.length() > (index == 7 ? 18 : 20) ? 2 : 1;
+        int split = (phrase.length() + 1) / 2;
+        if (split < phrase.length() && Character.isLowSurrogate(phrase.charAt(split))) split++;
+        for (int j = 0; j < lines; j++) {
+          String part =
+              lines == 1 ? phrase : (j == 0 ? phrase.substring(0, split) : phrase.substring(split));
+          s.label(part, 83, line, 834, index == 7 ? 44 : 39, false, false, index == 7 ? INK : GRAY);
+          line += 51;
+        }
+      }
+      return;
+    }
+    if (card) {
+      s.panel(43, y, 914, 250);
+      s.label(a[0], 72, y + 132, 180, 114, true, true, INK);
+      s.label(a[1] + "   " + a[2], 72, y + 203, 180, 47, false, true, GRAY);
+      s.rule(278, y + 35, 278, y + 215);
+      s.label(a[3], 316, y + 76, 163, 59, true, false, INK);
+      s.label(
+          sounds,
+          316 + Math.min(a[3].length() * 62 + 22, 183),
+          y + 73,
+          610 - Math.min(a[3].length() * 62 + 22, 183),
+          42,
+          false,
+          false,
+          INK);
+      s.label(a[7], 316, y + 150, 604, 46, false, false, INK);
+      s.label(a[6] + "   ·   " + a[8], 316, y + 211, 604, 39, false, false, GRAY);
+    } else {
+      s.fade(y - 122, y + 68);
+      s.label(a[0] + "  " + a[1] + "    " + a[2], 65, y + 76, 300, 65, true, false, INK);
+      s.rule(367, y + 19, 367, y + 79);
+      s.label(a[3] + "    " + sounds, 404, y + 71, 535, 49, true, false, INK);
+      s.label(a[7], 69, y + 164, 862, 50, false, false, INK);
+      s.label(a[6] + "    ·    " + a[8], 69, y + 228, 862, 40, false, false, GRAY);
+    }
+  }
+}

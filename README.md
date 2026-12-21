@@ -1,6 +1,12 @@
-# 一瞥 · Android 本地测试版 0.2
+# 一瞥 · Android 本地测试版 0.3
 
 Android 9 起，建议先用三星 S23 系列测试。Glance.apk 为本地测试签名，未上架。无需账号。安装本身不会改壁纸，手动设置或启动轮换会覆盖原锁屏图，关闭轮换保留最后一张。请先保留原图。
+
+## 0.3 更新
+
+壁纸页可选择渐隐页脚或双栏便签，默认双栏。文字每次移动屏高的 2%，最多上移 12%，长词或长句自动增加行数。点按图片可全屏预览，再点退出。设置对所有词生效，单次设置或下次自动更换时写入锁屏。旧版中手动指定过栞的雨图，可在对应编辑页恢复内置插图。
+
+今日新词和复习在同一天、同一学习范围可续答，专项练习不保存轮次。错题本按当前范围显示，连续答对两次移除。练习页可看近七天的答题量、正确率与打卡记录，统计自 0.3 开始。备份包含每日统计和错题状态，不包含未完成的轮次。导入备份会清空续答位置。
 
 ## 上手
 
@@ -16,7 +22,7 @@ Android 9 起，建议先用三星 S23 系列测试。Glance.apk 为本地测试
 
 今日或壁纸页可以切换伙伴。点社团中的任一插图会选中对应角色并进入该词预览。切换后，下次自动更换采用当前伙伴。角色与词的关联分别保存，旧版手动关联作为共用的后备图片。学习进度共用。每天首次完成新词、复习各可累计一次。暂定 3 组熟悉、10 组亲近，缺席不扣。阶段影响后续绘画请求的表情，不自动消耗额度重绘。进度备份含熟悉度及对应角色名。
 
-内置样图由本机 ANIMA 根据角色文本生成，发饰等细节会有差异。图生图默认取该角色海边单人样图，用户导入的参考图优先。docs/club-trio/scenes.ps1 是电脑端复现脚本，依赖本机 ComfyUI 及已安装的 ANIMA 模型，会重新生成并覆盖指定样图。手机端仍使用 HTTPS OpenAI 兼容协议。tests/Preview.java 在桌面导出两种分辨率的对照图，字体与 Android 略有差异。
+栞的雨景使用 MOSS 参考 A 版立绘生成，其余八张由本机 ANIMA 根据角色文本生成，发饰等细节会有差异。图生图默认取该角色海边单人样图，用户导入的参考图优先。docs/club-trio/scenes.ps1 是电脑端复现脚本，依赖本机 ComfyUI 及已安装的 ANIMA 模型，会重新生成并覆盖指定样图。手机端仍使用 HTTPS OpenAI 兼容协议。tests/Preview.java 在桌面导出两种分辨率的对照图，字体与 Android 略有差异。
 
 ## 构建及验证
 
@@ -25,7 +31,7 @@ PowerShell 7 运行 ./build.ps1。依赖位于未跟踪的 .tools 下，使用 A
 在已安装 JDK 17 的终端运行以下检查。
 
 ```
-javac -encoding UTF-8 -d out/tests src/Club.java src/Learning.java tests/Check.java tests/Preview.java
+javac -encoding UTF-8 -d out/tests src/Club.java src/Learning.java src/Round.java src/Caption.java tests/Check.java tests/Preview.java
 java -ea -cp out/tests ink.glance.study.Check
 java -ea -cp out/tests ink.glance.study.Preview
 ```

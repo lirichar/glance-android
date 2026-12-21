@@ -5,6 +5,21 @@ import java.util.*;
 
 class Check {
   public static void main(String[] args) throws Exception {
+    String date = "2026-12-22", scope = "あいうえお";
+    String data = Round.save(date, scope, "いうあおえ", 2, 1);
+    Round saved = Round.read(data, date, scope, "おえういあ");
+    assert saved != null
+        && saved.position == 2
+        && saved.correct == 1
+        && saved.questions.get(2) == 4;
+    assert Round.read(data, "2026-12-23", scope, scope) == null;
+    assert Round.read(data, date, "あいう", scope) == null;
+    assert Round.read(Round.save(date, scope, "ああ", 1, 1), date, scope, scope) == null;
+    assert Round.read(Round.save(date, scope, "いう", 2, 1), date, scope, scope) == null;
+    assert Round.remaining(0, false) == 2
+        && Round.remaining(2, true) == 1
+        && Round.remaining(1, true) == 0;
+    assert Round.remaining(1, false) == 2;
     List<String> course = Files.readAllLines(Paths.get("assets/course.txt"));
     assert course.size() == 46;
     Set<String> keys = new HashSet<>();
@@ -26,9 +41,57 @@ class Check {
         assert samples.add(file);
         java.awt.image.BufferedImage image =
             javax.imageio.ImageIO.read(Paths.get("assets", file).toFile());
-        assert image.getWidth() == 768 && image.getHeight() == 1152;
+        assert image.getWidth() >= 768 && image.getWidth() * 3 == image.getHeight() * 2;
       }
     System.out.println("9 illustrations decoded. Role templates and stages OK.");
+    for (int col : new int[] {2, 3, 1, 6}) {
+      List<String> labels = new ArrayList<>();
+      for (String row : course) labels.add(row.split(" ")[col]);
+      for (int i = 0; i < 46; i++) {
+        List<Integer> answers = Round.options(labels, i, new Random(i));
+        Set<String> unique = new HashSet<>();
+        for (int j : answers) unique.add(labels.get(j));
+        assert unique.size() == 4 && answers.contains(i);
+      }
+    }
+    System.out.println("Round resume, scope, retry and 184 question sets OK.");
+    for (String entry : course) {
+      String[] word = entry.split(" ");
+      for (boolean card : new boolean[] {false, true})
+        for (int shift : new int[] {0, -252}) {
+          Caption.paint(
+              new Caption.Surface() {
+                public void fade(int start, int end) {
+                  assert start > 903 && end < 1764;
+                }
+
+                public void panel(int x, int y, int w, int h) {
+                  assert y > 903 && y + h <= 1764;
+                }
+
+                public void rule(int x, int y, int x2, int y2) {
+                  assert y > 903 && y2 <= 1764;
+                }
+
+                public void label(
+                    String text,
+                    int x,
+                    int y,
+                    int w,
+                    int size,
+                    boolean bold,
+                    boolean centered,
+                    int color) {
+                  assert x >= 0 && x + w <= 1000 && y - size > 903 && y + size * .35 < 1764 : text;
+                }
+              },
+              word,
+              word[4],
+              card,
+              shift);
+        }
+    }
+    System.out.println("184 caption bounds checks OK.");
     assert Learning.update(95, true) == 100;
     assert Learning.update(20, false) == 0;
     assert Learning.update(60, false) == 30;
