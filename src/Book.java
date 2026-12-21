@@ -96,15 +96,66 @@ class Book {
     return b;
   }
 
+  String role() {
+    return get("role", Club.NAMES[0]);
+  }
+
+  String artKey(String role, int i) {
+    return "image:" + role + ":" + id(i);
+  }
+
   String art(int i) {
-    return get("art" + id(i), i == 0 ? "rain" : "");
+    String role = role();
+    return get(artKey(role, i), get("art" + id(i), Club.sample(role, i)));
+  }
+
+  boolean bundled(String name) {
+    return name.equals("rain") || name.startsWith("study-");
+  }
+
+  InputStream openArt(String name) throws IOException {
+    if (bundled(name)) return c.getAssets().open(name.equals("rain") ? "rain.png" : name);
+    return new FileInputStream(file(name));
+  }
+
+  int sessions(String role) {
+    return num("sessions:" + role, 0);
+  }
+
+  void installClub() {
+    if (num("clubVersion", 0) >= 1) return;
+    try (BufferedReader reader =
+        new BufferedReader(new InputStreamReader(c.getAssets().open("club.json"), "UTF-8"))) {
+      StringBuilder data = new StringBuilder();
+      String line;
+      while ((line = reader.readLine()) != null) data.append(line);
+      org.json.JSONArray roles = new org.json.JSONArray(data.toString());
+      SharedPreferences.Editor ed = p.edit();
+      for (int r = 0; r < roles.length(); r++) {
+        org.json.JSONObject o = roles.getJSONObject(r);
+        String k = "prompt" + o.getString("name");
+        if (!p.contains(k))
+          ed.putString(
+              k,
+              o.getString("prompt")
+                  + "\n"
+                  + o.getString("style")
+                  + "\n"
+                  + o.getString("sceneTemplate")
+                  + "\nAvoid: "
+                  + o.getString("negative"));
+      }
+      ed.putInt("clubVersion", 1).apply();
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   Bitmap image(int i) throws IOException {
     String name = art(i);
     if (name.isEmpty()) return null;
-    if (name.equals("rain"))
-      try (InputStream in = c.getAssets().open("rain.png")) {
+    if (bundled(name))
+      try (InputStream in = openArt(name)) {
         return BitmapFactory.decodeStream(in);
       }
     return decode(file(name));
@@ -141,7 +192,11 @@ class Book {
     } catch (IOException ignored) {
     }
     if (b != null) {
-      float scale = Math.max(1000f / b.getWidth(), (H - top) / b.getHeight());
+      boolean framed = art(i).matches("study-[012]-0[.]png");
+      float scale =
+          framed
+              ? Math.min(1000f / b.getWidth(), (H * .635f - top) / (.84f * b.getHeight()))
+              : Math.max(1000f / b.getWidth(), (H - top) / b.getHeight());
       g.save();
       g.clipRect(0, top, 1000, H);
       float x = (1000 - b.getWidth() * scale) / 2;
@@ -158,21 +213,21 @@ class Book {
       line(g, t, a[0], 500, top + gap * .78f, gap * .77f, 800);
       t.setTextAlign(Paint.Align.LEFT);
     }
-    float y = H * .59f;
+    float y = H * .635f;
     t.setColor(0xe6ffffff);
-    g.drawRoundRect(45, y, 955, y + H * .25f, 30, 30, t);
+    g.drawRoundRect(45, y, 955, H * .84f, 30, 30, t);
     g.save();
     g.translate(95, y);
     g.scale(1, H / 2100);
     t.setColor(Color.BLACK);
     t.setFakeBoldText(true);
-    line(g, t, a[0] + "  " + a[1] + "   " + a[2], 0, 112, 90, 810);
+    line(g, t, a[0] + "  " + a[1] + "   " + a[2], 0, 85, 74, 810);
     t.setFakeBoldText(false);
-    line(g, t, a[3] + "    " + a[4] + "  /  " + kana(i) + "    " + a[5], 0, 214, 58, 810);
-    line(g, t, a[6], 0, 282, 46, 810);
-    g.drawLine(0, 316, 810, 316, t);
-    line(g, t, a[7], 0, 395, 51, 810);
-    line(g, t, a[8], 0, 467, 43, 810);
+    line(g, t, a[3] + "    " + a[4] + "  /  " + kana(i) + "    " + a[5], 0, 165, 54, 810);
+    line(g, t, a[6], 0, 224, 43, 810);
+    g.drawLine(0, 250, 810, 250, t);
+    line(g, t, a[7], 0, 322, 49, 810);
+    line(g, t, a[8], 0, 388, 43, 810);
     g.restore();
     return out;
   }
@@ -189,4 +244,3 @@ class Book {
     }
   }
 }
-

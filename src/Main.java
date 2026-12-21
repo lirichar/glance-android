@@ -218,6 +218,7 @@ public class Main extends Activity {
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     b = new Book(this);
+    b.installClub();
     api = new Provider(b);
     getWindow().setNavigationBarColor(WHITE);
     getWindow().setStatusBarColor(WHITE);
@@ -301,6 +302,13 @@ public class Main extends Activity {
   void home() {
     reset(b.day().replace("-", "  .  "));
     title("今天，读一点。");
+    TextView who =
+        label(
+            b.role() + "    /    " + Club.stage(b.sessions(b.role())) + "    ·    切换学习伙伴  →",
+            14,
+            INK);
+    who.setOnClickListener(v -> companions());
+    add(who);
     int learned = 0;
     for (int i = 0; i < b.words.size(); i++) if (seen(i) > 0) learned++;
     hint("五十音   /   已学 " + learned + "  ·  共 46      累计打卡 " + b.num("days", 0) + " 天");
@@ -463,6 +471,16 @@ public class Main extends Activity {
     if (++pos == pool.size()) {
       quiz = false;
       if (mode < 0) {
+        if (!done(mode == -2)) {
+          b.put("sessions:" + b.role(), b.sessions(b.role()) + 1);
+          hint(
+              b.role()
+                  + "   ·   "
+                  + Club.stage(b.sessions(b.role()))
+                  + "    一起完成了 "
+                  + b.sessions(b.role())
+                  + " 组");
+        }
         b.set(mode == -1 ? "new" : "review", b.day());
         if ((done(true) || candidates(true).isEmpty())
             && (done(false) || candidates(false).isEmpty())
@@ -593,6 +611,7 @@ public class Main extends Activity {
             + (b.art(current).isEmpty() ? "黑白纸面" : "已关联插画"));
     preview();
     gap();
+    btn(b.role() + "    ·    切换学习伙伴", this::companions);
     onWall = true;
     progress = label(b.get("batch", ""), 13, MUTE);
     add(progress);
@@ -688,9 +707,16 @@ public class Main extends Activity {
     btn(
         "使用黑白纸面",
         () -> {
-          b.set("art" + k, "");
+          b.set(b.artKey(b.role(), i), "");
           edit();
         });
+    if (!Club.sample(b.role(), i).isEmpty())
+      btn(
+          "恢复当前角色内置插画",
+          () -> {
+            b.set(b.artKey(b.role(), i), Club.sample(b.role(), i));
+            edit();
+          });
     EditText jp = input("日语例句", a[7]), cn = input("中文翻译", a[8]);
     EditText scene = input("绘画场景（留空跟随例句）", b.get("scene" + k, ""));
     gap();
@@ -734,9 +760,11 @@ public class Main extends Activity {
   void gallery() {
     reset("COLLECTION");
     title("作品库");
+    hint("当前伙伴   /   " + b.role());
     hint("关联到「" + b.word(current)[3] + "」 · 同一幅图可用于多个词。");
     gap();
     ArrayList<String> names = new ArrayList<>();
+    for (String person : Club.NAMES) for (int j = 0; j < 3; j++) names.add(Club.sample(person, j));
     names.add("rain");
     for (String f : getFilesDir().list())
       if (f.startsWith("art-")) {
@@ -756,8 +784,8 @@ public class Main extends Activity {
             BitmapFactory.Options opt = new BitmapFactory.Options();
             opt.inSampleSize = 6;
             Bitmap img;
-            if (name.equals("rain"))
-              try (InputStream in = getAssets().open("rain.png")) {
+            if (b.bundled(name))
+              try (InputStream in = b.openArt(name)) {
                 img = BitmapFactory.decodeStream(in, null, opt);
               }
             else img = BitmapFactory.decodeFile(b.file(name).getPath(), opt);
@@ -767,18 +795,20 @@ public class Main extends Activity {
                   if (ticket == epoch) v.setImageBitmap(thumb);
                 });
           });
+      if (name.startsWith("study-"))
+        hint(Club.NAMES[name.charAt(6) - 48] + "   /   " + b.word(name.charAt(8) - 48)[3]);
       String links = "";
       for (int i = 0; i < 46; i++) if (name.equals(b.art(i))) links += b.id(i);
       hint(links.isEmpty() ? "未关联" : "已关联   " + links);
       pair(
           "关联到当前词",
           () -> {
-            b.set("art" + b.id(current), name);
+            b.set(b.artKey(b.role(), current), name);
             edit();
           },
           "分享原图",
           () -> share(name));
-      if (links.isEmpty() && !name.equals("rain") && !b.p.getAll().containsValue(name))
+      if (links.isEmpty() && !b.bundled(name) && !b.p.getAll().containsValue(name))
         btn(
             "删除原图",
             () ->
@@ -798,14 +828,11 @@ public class Main extends Activity {
         () -> {
           ContentValues cv = new ContentValues();
           cv.put("_display_name", "Glance-" + name + (name.equals("rain") ? ".png" : ""));
-          cv.put("mime_type", name.equals("rain") ? "image/png" : "image/jpeg");
+          cv.put("mime_type", b.bundled(name) ? "image/png" : "image/jpeg");
           Uri uri =
               getContentResolver()
                   .insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
-          try (InputStream in =
-                  name.equals("rain")
-                      ? getAssets().open("rain.png")
-                      : new FileInputStream(b.file(name));
+          try (InputStream in = b.openArt(name);
               OutputStream out = getContentResolver().openOutputStream(uri)) {
             Provider.copy(in, out, 24000000);
           }
@@ -823,13 +850,23 @@ public class Main extends Activity {
 
   volatile boolean busy, stop;
 
+  File sampleRef(String role) throws IOException {
+    File f = new File(getCacheDir(), Club.sample(role, 2));
+    try (InputStream in = b.openArt(f.getName());
+        FileOutputStream out = new FileOutputStream(f)) {
+      Provider.copy(in, out, 12000000);
+    }
+    return f;
+  }
+
   void generate(List<Integer> list) {
     if (busy) {
       toast("已有生成任务");
       return;
     }
-    String role = b.get("role", "默认");
+    String role = b.role();
     String ref = b.get("ref" + role, "");
+    boolean useSample = ref.isEmpty() && Club.index(role) >= 0;
     new AlertDialog.Builder(this)
         .setTitle(role + "  ·  " + list.size() + " 张")
         .setItems(
@@ -844,7 +881,7 @@ public class Main extends Activity {
                 provider(type);
                 return;
               }
-              if (n == 1 && ref.isEmpty()) {
+              if (n == 1 && ref.isEmpty() && !useSample) {
                 toast("请先导入角色参考图");
                 roles();
                 return;
@@ -853,7 +890,7 @@ public class Main extends Activity {
                   "将向 "
                       + b.get(type + "url", "")
                       + " 发送角色设定、场景"
-                      + (n == 1 ? "和参考图" : "")
+                      + (n == 1 ? (useSample ? "和内置单人海边样图" : "和参考图") : "")
                       + "，最多请求 "
                       + list.size()
                       + " 次，可能产生费用。成功后自动关联，原图保留在作品库。生成时请保持应用打开。",
@@ -871,16 +908,16 @@ public class Main extends Activity {
                             if (stop || Thread.currentThread().isInterrupted()) break;
                             String[] a = b.word(i);
                             String scene = b.get("scene" + a[0], "");
-                            if (scene.isEmpty()) scene = a[6] + " · " + a[8];
+                            if (scene.isEmpty()) scene = a[6] + "主题的日常场景";
                             try {
                               String name =
                                   api.draw(
                                       i,
                                       type,
-                                      prompt.replace("{scene}", scene),
-                                      scene,
-                                      n == 1 ? b.file(ref) : null);
-                              b.set("art" + a[0], name);
+                                      Club.format(prompt, scene, a[8], b.sessions(role)),
+                                      a[6] + " · " + a[8],
+                                      n == 1 ? (useSample ? sampleRef(role) : b.file(ref)) : null);
+                              b.set(b.artKey(role, i), name);
                               ok++;
                             } catch (Exception e) {
                               failed++;
@@ -918,11 +955,70 @@ public class Main extends Activity {
         .show();
   }
 
+  void companions() {
+    reset("CLUB    /    日语学习社团");
+    title("今天和谁一起学？");
+    hint("学习记录共用，插画和熟悉度分别保存。");
+    for (int j = 0; j < 3; j++) {
+      String name = Club.NAMES[j];
+      int sessions = b.sessions(name);
+      gap();
+      LinearLayout row = box(true);
+      add(row);
+      for (int k = 0; k < 3; k++) {
+        int idx = k;
+        ImageView img = new ImageView(this);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(138), 1);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        row.addView(img, params);
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        img.setContentDescription(name + " · " + b.word(k)[3]);
+        img.setOnClickListener(
+            v -> {
+              b.set("role", name);
+              current = idx;
+              go(2);
+            });
+        int ticket = epoch;
+        work(
+            io,
+            () -> {
+              if (ticket != epoch) return;
+              try (InputStream in = b.openArt(Club.sample(name, idx))) {
+                BitmapFactory.Options opt = new BitmapFactory.Options();
+                opt.inSampleSize = 2;
+                Bitmap pic = BitmapFactory.decodeStream(in, null, opt);
+                ui(
+                    () -> {
+                      if (ticket == epoch) img.setImageBitmap(pic);
+                    });
+              }
+            });
+      }
+      text(name + "     /     " + Club.stage(sessions) + "   ·   " + sessions + " 组");
+      hint(Club.MOTTOS[j]);
+      button(
+          name.equals(b.role()) ? "正在一起学习  ✓" : "选择" + name,
+          name.equals(b.role()),
+          () -> {
+            b.set("role", name);
+            go(tab);
+          });
+    }
+    btn("自定义角色与参考图", this::roles);
+  }
+
   void roles() {
     reset("CHARACTER");
     title("角色手帐");
-    String role = b.get("role", "默认");
-    hint("当前角色    " + role + "   ·   " + (b.get("ref" + role, "").isEmpty() ? "无参考图" : "已有参考图"));
+    String role = b.role();
+    hint(
+        "当前角色    "
+            + role
+            + "   ·   "
+            + (b.get("ref" + role, "").isEmpty()
+                ? (Club.index(role) >= 0 ? "内置单人样图" : "无参考图")
+                : "已有参考图"));
     for (String k : b.p.getAll().keySet())
       if (k.startsWith("prompt"))
         btn(
@@ -1020,7 +1116,8 @@ public class Main extends Activity {
     title("我的手帐");
     hint("仅保存在本机    /    无需账号");
     gap();
-    btn("角色与参考图    ·    " + b.get("role", "默认"), this::roles);
+    btn("学习伙伴    ·    " + b.role(), this::companions);
+    btn("编辑角色与参考图", this::roles);
     btn("插画作品库", this::gallery);
     rule();
     text("自定义接口");
@@ -1079,7 +1176,7 @@ public class Main extends Activity {
   }
 
   boolean number(String k) {
-    return k.equals("days") || k.matches("(seen|score)[ぁ-ん]");
+    return k.matches("sessions:.{1,64}") || k.equals("days") || k.matches("(seen|score)[ぁ-ん]");
   }
 
   boolean field(String k) {
@@ -1091,7 +1188,7 @@ public class Main extends Activity {
     if (status != RESULT_OK || data == null) return;
     Uri uri = data.getData();
     int i = current;
-    String role = b.get("role", "默认");
+    String role = b.role();
     work(
         io,
         () -> {
@@ -1151,7 +1248,7 @@ public class Main extends Activity {
                   Provider.copy(in, out, 32000000);
                 }
                 String name = api.store(tmp);
-                b.set(code == 10 ? "art" + b.id(i) : "ref" + role, name);
+                b.set(code == 10 ? b.artKey(role, i) : "ref" + role, name);
                 ui(
                     () -> {
                       if (code == 10) edit();
