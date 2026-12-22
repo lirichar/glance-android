@@ -1,6 +1,6 @@
 package ink.glance.study;
 
-// Coordinates use a 1000 x 2100 page. The lower 16% stays free of type.
+// Coordinates use a 1000 x 2100 page. The default layout leaves the lower 16% free.
 final class Caption {
   interface Surface {
     void fade(int start, int end);

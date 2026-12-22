@@ -30,7 +30,7 @@ final class Placement {
     this.y = limit(y, -50000, 50000);
     float room = 500 - 465 * widthScale();
     this.offset = limit(offset, -room, room);
-    this.shift = Math.min(0, Math.max(minShift(), shift));
+    this.shift = shift;
   }
 
   static float limit(float v, float lo, float hi) {
@@ -42,20 +42,17 @@ final class Placement {
     return Math.min(1.04f, size);
   }
 
-  int minShift() {
-    return top * 21 + Math.round(508 * size) + 24 - BASE;
-  }
-
   int hit(float y, int height, float tolerance) {
     return hit(500, y, height, tolerance);
   }
 
   int hit(float px, float py, int height, float tolerance) {
-    if (Math.abs(py - top * 21) <= tolerance) return CLOCK;
+    boolean boundary = Math.abs(py - top * 21) <= tolerance;
+    if (boundary && (px < 45 || px > 955)) return CLOCK;
     if (Math.abs(px - 500 - offset) < 480 * widthScale() + 10
         && py >= BASE + shift - height * size - tolerance * .3f
         && py <= BASE + shift + tolerance * .3f) return TEXT;
-    return NONE;
+    return boundary ? CLOCK : NONE;
   }
 
   Placement theme(int style, int dark) {

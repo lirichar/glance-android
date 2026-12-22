@@ -15,6 +15,8 @@ import org.json.*;
 
 public class Main extends Activity {
   Book b;
+  KanaPage kanaPage;
+  Runnable backPage;
   Provider api;
   LinearLayout page, nav;
   ScrollView scroll;
@@ -186,6 +188,8 @@ public class Main extends Activity {
     previewView = null;
     artTicket++;
     primary = false;
+    backPage = null;
+    if (voice != null) voice.stop();
     onWall = false;
     epoch++;
     page.removeAllViews();
@@ -245,6 +249,7 @@ public class Main extends Activity {
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     b = new Book(this);
+    kanaPage = new KanaPage(this);
     b.installClub();
     api = new Provider(b);
     getWindow().setNavigationBarColor(WHITE);
@@ -308,7 +313,8 @@ public class Main extends Activity {
             quiz = false;
             go(1);
           });
-    } else if (!primary) go(tab);
+    } else if (backPage != null) backPage.run();
+    else if (!primary) go(tab);
     else if (tab != 0) go(0);
     else super.onBackPressed();
   }
@@ -323,11 +329,22 @@ public class Main extends Activity {
   }
 
   List<Integer> candidates(boolean old) {
+    return candidates(old, false);
+  }
+
+  List<Integer> candidates(boolean old, boolean early) {
     List<Integer> list = b.range("scope");
     list.removeIf(
         i -> old ? seen(i) == 0 || b.get("first" + b.id(i), "").equals(b.day()) : seen(i) > 0);
-    Collections.shuffle(list);
-    if (old) list.sort((x, y) -> b.level(x) - b.level(y));
+    if (old) {
+      Collections.shuffle(list);
+      int today = (int) java.time.LocalDate.now().toEpochDay();
+      list.removeIf(i -> !Kana.scheduled(b.num("due" + b.id(i), 0), today, early));
+      list.sort(
+          Comparator.<Integer>comparingInt(i -> b.num("retry" + b.id(i), 0) > 0 ? 0 : 1)
+              .thenComparingInt(i -> b.num("due" + b.id(i), 0))
+              .thenComparingInt(i -> b.level(i)));
+    }
     return list;
   }
 
@@ -543,6 +560,7 @@ public class Main extends Activity {
     space(6);
     heading("今日练习", "全部练习", () -> go(1));
     tasks();
+    entry(3, "假名手册", "字源 · 听音 · 描写", kanaPage::chart);
     companionLink();
   }
 
@@ -609,10 +627,12 @@ public class Main extends Activity {
               : done(old)
                   ? (count > 0 ? "已完成 · 加练" : "已完成")
                   : count == 0 ? (old ? "次日开放" : "范围内已学完") : Math.min(5, count) + " 题";
+      if (saved == null && old && count == 0 && !done(old))
+        msg = candidates(true, true).isEmpty() ? "次日开放" : "可提前复习";
       boolean active = saved != null || (!done(old) && count > 0);
       TextView task =
           action(
-              (old ? "02     复习旧词" : "01     学习新词") + "      " + msg,
+              (old ? "02     复习旧词" : "01     假名新课") + "      " + msg,
               !old && active,
               () -> start(old));
       task.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -621,7 +641,7 @@ public class Main extends Activity {
       add(task);
       space(7);
     }
-    hint(b.day().equals(b.get("done", "")) ? "✓  今日已打卡" : "完成今天可用的两组即可打卡，无需计时。");
+    hint(b.day().equals(b.get("done", "")) ? "✓  今日已打卡" : "完成今日新课与到期复习即可打卡。提前复习可选。");
   }
 
   void history() {
@@ -657,7 +677,11 @@ public class Main extends Activity {
   void study() {
     reset("PRACTICE");
     primary = true;
-    title("随手练习");
+    int learned = 0;
+    for (int i = 0; i < 46; i++) if (seen(i) > 0) learned++;
+    heading("五十音", "已学 " + learned + " / 46", this::history);
+    meter(learned, 46);
+    entry(3, "假名手册", "字源 · 听音 · 描写", kanaPage::chart);
     int count = b.num("attempts" + b.day(), 0), correct = b.num("hits" + b.day(), 0);
     entry(
         7,
@@ -666,15 +690,34 @@ public class Main extends Activity {
         this::history);
     space(12);
     heading("每日任务", "调整范围", () -> go(3));
+    String range = scopeKey();
+    hint(
+        range.length() <= 10 ? "本组    " + range : "已选 " + range.length() + " 个假名    ·    每组最多 5 题");
     tasks();
+    if (candidates(false).isEmpty() && pending(false) == null && pending(true) == null) {
+      for (String row : Kana.ROWS) {
+        StringBuilder next = new StringBuilder();
+        for (char k : row.toCharArray())
+          if (k != ' ' && seen(Kana.ORDER.indexOf(k)) == 0) next.append(k);
+        if (next.length() > 0) {
+          btn(
+              "扩大学习范围    ＋    " + next,
+              () -> {
+                b.set("scope", scopeKey() + next);
+                study();
+              });
+          break;
+        }
+      }
+    }
     entry(8, "错题本", mistakes().size() + " 个待巩固", this::notebook);
     space(18);
     heading("专项练习", "每组最多 5 题", null);
-    String[] modes = {"看假名选读音", "听发音选词", "平片假名配对", "看词选中文"};
-    for (int j = 0; j < 4; j++) {
+    String[] modes = {"看假名选读音", "听发音选词", "平片假名配对", "看词选中文", "", "听单音选假名", "看假名拼罗马音"};
+    for (int j : new int[] {5, 0, 2, 6, 1, 3}) {
       int m = j;
       entry(
-          new int[] {6, 9, 3, 1}[j],
+          new int[] {6, 9, 3, 1, 0, 6, 3}[j],
           modes[j],
           "",
           () -> {
@@ -702,6 +745,7 @@ public class Main extends Activity {
       return;
     }
     List<Integer> list = candidates(old);
+    if (old && !done(old) && list.isEmpty()) list = candidates(true, true);
     if (done(old) && list.isEmpty()) {
       toast("本组已完成");
       return;
@@ -727,48 +771,117 @@ public class Main extends Activity {
     int i = pool.get(pos);
     String[] a = b.word(i);
     if (mode == -1) {
-      reset("新词预习    " + (pos + 1) + " / " + pool.size());
-      title(a[0] + "   " + a[1] + "   " + a[2]);
-      rule();
+      reset("假名新课    " + (pos + 1) + " / " + pool.size());
+      meter(pos + 1, pool.size());
+      kanaPage.card(i);
+      button("试着回忆   →", true, () -> ask(i));
+      voice.play(i, 0);
+      hairline();
       title(a[3] + "   " + a[6]);
       text(a[4] + "   " + b.kana(i) + "   " + a[5]);
       text(a[7]);
       hint(a[8]);
       gap();
-      btn("▷  听读音", () -> voice.play(i, 4));
-      button("记住了，答题", true, () -> ask(i));
+      pair("▷  听单词", () -> voice.play(i, 4), "▷  听例句", () -> voice.play(i, 7));
       return;
     }
     ask(i);
   }
 
   void ask(int i) {
-    int m = (mode < 0 || mode == 4) ? (pos + seen(i)) % 4 : mode;
+    int m = (mode < 0 || mode == 4) ? Kana.mode(pos, seen(i), mode == -1) : mode;
     String[] a = b.word(i);
     reset("练习    " + (pos + 1) + "  /  " + pool.size());
-    title(new String[] {"选择读音", "听发音选词", "选择片假名", "选择中文"}[m]);
+    meter(pos, pool.size());
+    heading(new String[] {"选择读音", "听单词选词", "选择片假名", "选择中文", "", "听单音选平假名", "拼出罗马音"}[m], "", null);
     gap();
-    if (m == 1) {
-      btn("▷   重播", () -> voice.play(i, 4));
-      voice.play(i, 4);
-      btn(
-          "没有声音？改看假名",
-          () -> {
-            modeFallback(i);
-          });
+    if (m == 1 || m == 5) {
+      int sound = m == 1 ? 4 : 0;
+      TextView play = action("▷   再听一遍", true, () -> voice.play(i, sound));
+      play.setMinHeight(dp(92));
+      add(play);
+      voice.play(i, sound);
+      space(6);
+      btn("不方便听音？换成看字题", () -> modeFallback(i));
     } else {
-      TextView q = label(m == 3 ? a[3] : a[0], 52, INK);
-      q.setGravity(17);
+      TextView q = label(m == 3 ? a[3] : a[m == 6 && pos % 2 == 1 ? 1 : 0], m == 3 ? 42 : 70, INK);
+      q.setGravity(Gravity.CENTER);
+      q.setTypeface(Typeface.SERIF);
       add(q);
     }
     gap();
-    int col = new int[] {2, 3, 1, 6}[m];
-    List<Integer> ids;
-    List<String> labels = new ArrayList<>();
-    for (String[] entry : b.words) labels.add(entry[col]);
-    ids = Round.options(labels, i, new Random());
+    if (m == 6) {
+      spelling(i);
+      return;
+    }
+    int col = new int[] {2, 3, 1, 6, 0, 0}[m];
+    List<Integer> ids = Kana.choices(b.words, b.range("scope"), i, m, new Random());
+    LinearLayout row = null;
+    for (int n = 0; n < ids.size(); n++) {
+      if (n % 2 == 0) {
+        row = box(true);
+        add(row);
+      }
+      int j = ids.get(n);
+      String chosen = b.word(j)[col];
+      TextView option = action(chosen, false, () -> answer(i, j == i, m, chosen));
+      option.setTextSize(m == 3 || m == 1 ? 19 : 25);
+      option.setMinHeight(dp(74));
+      cell(row, option);
+    }
+    space(10);
+    btn("暂时想不起来", () -> answer(i, false, m, ""));
+  }
 
-    for (int j : ids) btn(b.word(j)[col], () -> answer(i, j == i));
+  void spelling(int i) {
+    StringBuilder buffer = new StringBuilder();
+    TextView input = label("＿", 24, INK);
+    input.setTypeface(Typeface.MONOSPACE);
+    input.setGravity(Gravity.CENTER);
+    add(input);
+    for (String line : new String[] {"aiueo", "kstnh", "myrwf", "c"}) {
+      LinearLayout row = box(true);
+      add(row);
+      for (char key : line.toCharArray())
+        cell(
+            row,
+            action(
+                "" + key,
+                false,
+                () -> {
+                  if (buffer.length() < 3) buffer.append(key);
+                  input.setText(buffer.toString());
+                }));
+      if (line.equals("c")) {
+        cell(
+            row,
+            action(
+                "退格",
+                false,
+                () -> {
+                  if (buffer.length() > 0) buffer.deleteCharAt(buffer.length() - 1);
+                  input.setText(buffer.length() == 0 ? "＿" : buffer.toString());
+                }));
+        cell(
+            row,
+            action(
+                "确认",
+                true,
+                () -> {
+                  if (buffer.length() == 0) {
+                    toast("先点字母拼读");
+                    return;
+                  }
+                  String guess = buffer.toString();
+                  answer(
+                      i,
+                      Kana.matches(b.word(i)[2], guess) || (i == 44 && guess.equals("wo")),
+                      6,
+                      guess);
+                }));
+      }
+    }
+    btn("暂时想不起来", () -> answer(i, false, 6, ""));
   }
 
   void modeFallback(int i) {
@@ -778,7 +891,7 @@ public class Main extends Activity {
     mode = original;
   }
 
-  void answer(int i, boolean correct) {
+  void answer(int i, boolean correct, int m, String chosen) {
     String k = b.id(i);
     if (!quiz || pos >= pool.size() || pool.get(pos) != i) return;
     if (correct) right++;
@@ -789,18 +902,33 @@ public class Main extends Activity {
     if (seen(i) == 0) b.set("first" + k, b.day());
     b.put("seen" + k, seen(i) + 1);
     b.put("score" + k, Learning.update(b.level(i), correct));
+    b.put(
+        "due" + k,
+        (int) java.time.LocalDate.now().toEpochDay() + (retry > 0 ? 1 : Kana.interval(b.level(i))));
     String[] a = b.word(i);
     reset("答案");
+    meter(pos + 1, pool.size());
     title(correct ? "✓  答对了" : "再记一次");
+    if (!correct) {
+      String expected = a[new int[] {2, 3, 1, 6, 0, 0, 2}[m]];
+      text((chosen.isEmpty() ? "" : "你的答案  " + chosen + "     ·     ") + "正确答案  " + expected);
+      hint(Kana.tip(i));
+    }
+    voice.play(i, m == 1 || m == 3 ? 4 : 0);
     if (retry > 0) hint("已记入错题本   ·   还需答对 " + retry + " 次");
     rule();
     title(a[0] + "    " + a[1] + "    " + a[2]);
     text(a[3] + "   " + a[4] + "   " + a[5] + "   " + a[6]);
     text(a[7]);
     hint(a[8]);
-    hint("掌握度  " + b.level(i) + "%");
+    hint(
+        "掌握度  "
+            + b.level(i)
+            + "%    ·    建议 "
+            + (retry > 0 ? 1 : Kana.interval(b.level(i)))
+            + " 天后复习");
+    pair("▷  听假名", () -> voice.play(i, 0), "▷  听单词", () -> voice.play(i, 4));
     gap();
-    btn("▷   听一遍", () -> voice.play(i, 4));
     pos++;
     checkpoint();
     if (pos == pool.size()) {
@@ -829,6 +957,7 @@ public class Main extends Activity {
       button("完成    " + right + " / " + pos + " 正确", true, () -> go(1));
       if (!mistakes().isEmpty()) btn("巩固错题", this::notebook);
     } else button("下一题", true, this::question);
+    if (!correct) btn("描写这个假名", () -> kanaPage.trace(i, m == 2 ? 1 : 0));
   }
 
   void library() {
@@ -836,7 +965,8 @@ public class Main extends Activity {
     primary = true;
     int learned = 0;
     for (int i = 0; i < 46; i++) if (seen(i) > 0) learned++;
-    heading("五十音", "已学 " + learned + " / 46", null);
+    heading("五十音", "打开假名手册", kanaPage::chart);
+    hint("已学 " + learned + " / 46");
     meter(learned, 46);
     heading(
         "已选 " + b.range("scope").size() + " 个",
@@ -1133,10 +1263,19 @@ public class Main extends Activity {
     }
     layoutInfo = label("", 13, MUTE);
     add(layoutInfo);
-    hint("拖动图片或文字，双指缩放。横滑顶部留白换图，轻点放大。");
+    hint("卡片可拖过时钟区或移出画面。拖分界线两端调留白，双指缩放，轻点放大。");
     pair("图片 −", () -> resize(Placement.IMAGE, .9f), "图片 ＋", () -> resize(Placement.IMAGE, 1.1f));
     pair("卡片 −", () -> resize(Placement.TEXT, .9f), "卡片 ＋", () -> resize(Placement.TEXT, 1.1f));
     pair("↑  上移", () -> movePart(Placement.TEXT, -42), "↓  下移", () -> movePart(Placement.TEXT, 42));
+    btn(
+        "卡片回到原位",
+        () -> {
+          Placement p = b.placement(current);
+          b.savePlacement(
+              current,
+              new Placement(p.top, 0, p.style, p.dark, p.zoom, p.x, p.y, p.size, p.offset));
+          refreshLayout();
+        });
     btn(
         "仅重置本张布局",
         () -> {
@@ -1782,7 +1921,7 @@ public class Main extends Activity {
     return k.matches("(hits|attempts|stamp)\\d{4}-\\d{2}-\\d{2}|retry[ぁ-ん]")
         || k.matches("sessions:.{1,64}")
         || k.equals("days")
-        || k.matches("(seen|score)[ぁ-ん]");
+        || k.matches("(seen|score|due)[ぁ-ん]");
   }
 
   boolean field(String k) {

@@ -68,7 +68,10 @@ final class WallPreview extends View {
     }
     if (!full || live != null) {
       float y = bounds.top + bounds.height() * p.top / 100f;
-      float x = bounds.centerX();
+      float x =
+          p.hit(500, p.top * 21, Caption.height(book.word(index)), 0) == Placement.TEXT
+              ? bounds.left + bounds.width() * .035f
+              : bounds.centerX();
       pen.setColor(0xdfffffff);
       g.drawRoundRect(
           x - 20 * density,
@@ -103,11 +106,6 @@ final class WallPreview extends View {
       pen.setTextAlign(Paint.Align.CENTER);
       pen.setColor(Color.WHITE);
       g.drawText(label, mid, line, pen);
-      float y = bounds.top + bounds.height() * .84f;
-      pen.setColor(0xbbffffff);
-      g.drawRect(bounds.left, y - density, bounds.right, y + density, pen);
-      pen.setColor(0x99000000);
-      g.drawLine(bounds.left, y, bounds.right, y, pen);
     }
   }
 

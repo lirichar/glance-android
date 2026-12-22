@@ -38,22 +38,6 @@ final class Round {
     }
   }
 
-  static List<Integer> options(List<String> labels, int target, Random random) {
-    List<Integer> all = new ArrayList<>(), result = new ArrayList<>();
-    for (int j = 0; j < labels.size(); j++) all.add(j);
-    Collections.shuffle(all, random);
-    Set<String> used = new HashSet<>();
-    used.add(labels.get(target));
-    result.add(target);
-    for (int j : all)
-      if (used.add(labels.get(j))) {
-        result.add(j);
-        if (result.size() == 4) break;
-      }
-    Collections.shuffle(result, random);
-    return result;
-  }
-
   static int remaining(int last, boolean correct) {
     return correct ? Math.max(0, last - 1) : 2;
   }

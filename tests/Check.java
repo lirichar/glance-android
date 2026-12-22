@@ -60,17 +60,38 @@ class Check {
         }
       }
     System.out.println("138 PCM clips checked for format, duration and signal.");
-    for (int col : new int[] {2, 3, 1, 6}) {
-      List<String> labels = new ArrayList<>();
-      for (String row : course) labels.add(row.split(" ")[col]);
-      for (int i = 0; i < 46; i++) {
-        List<Integer> answers = Round.options(labels, i, new Random(i));
-        Set<String> unique = new HashSet<>();
-        for (int j : answers) unique.add(labels.get(j));
-        assert unique.size() == 4 && answers.contains(i);
+    List<String[]> words = new ArrayList<>();
+    for (String row : course) words.add(row.split(" "));
+    assert Kana.H.length() == 46 && Kana.K.length() == 46 && Kana.ORDER.length() == 46;
+    for (int i = 0; i < 46; i++) {
+      assert words.get(i)[0].equals(Kana.ORDER.substring(i, i + 1));
+      assert Kana.origin(i, true).contains(words.get(i)[1]);
+      assert Kana.origin(i, false).contains(words.get(i)[0]);
+      assert !Kana.tip(i).isEmpty() && !Kana.tip(i).startsWith("先听单音");
+      String expected = words.get(i)[2];
+      assert Kana.matches(expected, expected.toUpperCase(Locale.ROOT));
+      assert expected.matches("[aiueokstnhmyrwfc]+");
+      assert !Kana.matches(expected, "");
+      for (int m : new int[] {0, 1, 2, 3, 5}) {
+        for (List<Integer> scopeIds :
+            Arrays.asList(
+                Arrays.asList(i), Arrays.asList(0, 1, 2, 3, 4), Arrays.asList(4, 44, 45))) {
+          List<Integer> answers = Kana.choices(words, scopeIds, i, m, new Random(i));
+          int col = new int[] {2, 3, 1, 6, 0, 2}[m];
+          Set<String> unique = new HashSet<>();
+          for (int j : answers) unique.add(words.get(j)[col]);
+          assert unique.size() == 4 && answers.contains(i);
+          if (i < 5 && scopeIds.size() == 5) assert scopeIds.containsAll(answers);
+        }
       }
     }
-    System.out.println("Round resume, scope, retry and 184 question sets OK.");
+    assert Kana.matches("shi", "si") && Kana.matches("tsu", "tu");
+    assert Kana.scheduled(0, 100, false)
+        && Kana.scheduled(100, 100, false)
+        && !Kana.scheduled(101, 100, false)
+        && Kana.scheduled(101, 100, true);
+    assert Kana.interval(0) == 1 && Kana.interval(100) == 14;
+    System.out.println("Kana origins, spelling and 690 question sets OK.");
     for (String entry : course) {
       String[] word = entry.split(" ");
       for (boolean card : new boolean[] {false, true})
@@ -112,21 +133,21 @@ class Check {
       Placement origin = new Placement(top, 0);
       assert origin.drag(Placement.CLOCK, 9999).top == 43;
       assert origin.drag(Placement.CLOCK, -9999).top == 16;
-      assert origin.drag(Placement.TEXT, 123).shift == 0;
+      assert origin.drag(Placement.TEXT, 123).shift == 123;
       assert origin.drag(Placement.TEXT, -84).shift == -84;
       assert origin.drag(Placement.NONE, 99).top == top;
-      for (int dy = -1600; dy <= 100; dy += 10) {
+      for (int dy = -2200; dy <= 1100; dy += 10) {
         Placement p = origin.drag(Placement.TEXT, dy);
-        assert p.shift <= 0 && Placement.BASE + p.shift - 382 - 126 > top * 21;
-        assert p.hit(top * 21, 250, 90) == Placement.CLOCK;
+        assert p.shift == dy && Placement.read(p.encode(), origin).shift == dy;
+        assert p.hit(0, top * 21, 250, 90) == Placement.CLOCK;
         assert p.hit(1762 + p.shift - 125, 250, 90) == Placement.TEXT;
         assert p.hit(1762 + p.shift - 300, 382, 90) == Placement.TEXT;
-        assert p.hit(1980, 250, 90) == Placement.NONE;
+
         Placement q = p.drag(Placement.CLOCK, 567);
-        assert Placement.BASE + q.shift - 382 - 126 > q.top * 21;
+        assert q.shift == dy;
       }
     }
-    System.out.println("4788 drag, hit region and clock boundary cases OK.");
+    System.out.println("9268 drag, hit region and clock boundary cases OK.");
     Placement original = new Placement(28, 0);
     Placement photo = original.change(Placement.IMAGE, 75, -120, 2, 220, 830);
     assert photo.zoom == 2 && photo.x == 355 && photo.y == -362;
@@ -154,7 +175,7 @@ class Check {
         assert p.zoom == 4 && p.x <= 840 && p.y >= -960;
         assert p.size >= .55f && p.size <= 1.45f;
         assert p.offset + 457 * p.widthScale() <= 500;
-        assert p.shift + Placement.BASE - 508 * p.size > top * 21;
+        assert p.shift == -9999;
       }
     System.out.println("Focal zoom, card and image isolation, persisted layouts and limits OK.");
     assert Learning.update(95, true) == 100;

@@ -249,6 +249,7 @@ class Book {
           Math.min(.59f, (1762 + layout.shift - (Caption.height(a) + 120) * layout.size) / 2100f)
                   * H
               - top;
+      if (gap < 80) gap = H * .59f - top;
       line(g, t, a[0], 500, top + gap * .78f, gap * .77f, 800);
       t.setTextAlign(Paint.Align.LEFT);
     }
@@ -265,7 +266,7 @@ class Book {
             t.setShader(
                 new LinearGradient(
                     0, start, 0, end, 0x00ffffff, 0xf2ffffff, Shader.TileMode.CLAMP));
-            g.drawRect(-2000, start, 3000, 5000, t);
+            g.drawRect(-2000, start, 3000, layout.shift < 0 ? bottom + 24 : 5000, t);
             t.setShader(null);
           }
 
