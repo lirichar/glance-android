@@ -36,14 +36,30 @@ class Check {
     assert Club.sample("custom", 1).isEmpty();
     Set<String> samples = new HashSet<>();
     for (String role : Club.NAMES)
-      for (int i = 0; i < 3; i++) {
+      for (int i = 0; i < Club.COUNT; i++) {
         String file = Club.sample(role, i);
         assert samples.add(file);
         java.awt.image.BufferedImage image =
             javax.imageio.ImageIO.read(Paths.get("assets", file).toFile());
         assert image.getWidth() >= 768 && image.getWidth() * 3 == image.getHeight() * 2;
       }
-    System.out.println("9 illustrations decoded. Role templates and stages OK.");
+    assert samples.size() == 3 * Club.COUNT && Club.sample(Club.NAMES[0], 46).isEmpty();
+    System.out.println(samples.size() + " illustrations decoded. Role templates and stages OK.");
+    for (int i = 0; i < 46; i++)
+      for (String prefix : new String[] {"k", "w", "s"}) {
+        try (javax.sound.sampled.AudioInputStream in =
+            javax.sound.sampled.AudioSystem.getAudioInputStream(
+                Paths.get("assets", "ja", prefix + i + ".wav").toFile())) {
+          assert in.getFormat().getSampleRate() == 24000 && in.getFormat().getChannels() == 1;
+          assert in.getFrameLength() > 4800;
+          byte[] pcm = in.readAllBytes();
+          int peak = 0;
+          for (int j = 0; j + 1 < pcm.length; j += 2)
+            peak = Math.max(peak, Math.abs((short) ((pcm[j] & 255) | (pcm[j + 1] << 8))));
+          assert peak > 1500;
+        }
+      }
+    System.out.println("138 PCM clips checked for format, duration and signal.");
     for (int col : new int[] {2, 3, 1, 6}) {
       List<String> labels = new ArrayList<>();
       for (String row : course) labels.add(row.split(" ")[col]);

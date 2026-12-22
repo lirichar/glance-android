@@ -6,7 +6,6 @@ import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
-import android.speech.tts.TextToSpeech;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
@@ -19,8 +18,7 @@ public class Main extends Activity {
   Provider api;
   LinearLayout page, nav;
   ScrollView scroll;
-  TextToSpeech voice;
-  boolean ready;
+  Pronunciation voice;
   int tab, current;
   volatile int epoch;
   boolean onWall, primary;
@@ -278,14 +276,7 @@ public class Main extends Activity {
     nav.setPadding(dp(6), 0, dp(6), dp(1));
     root.addView(nav, -1, -2);
     setContentView(root);
-    voice =
-        new TextToSpeech(
-            this,
-            status ->
-                ui(
-                    () ->
-                        ready =
-                            status == 0 && voice != null && voice.setLanguage(Locale.JAPAN) >= 0));
+    voice = new Pronunciation(this);
     current = b.num("last", 0);
     if (!b.range("scope").contains(current)) current = b.range("scope").get(0);
     Reminder.schedule(this);
@@ -303,7 +294,7 @@ public class Main extends Activity {
   }
 
   protected void onDestroy() {
-    if (voice != null) voice.shutdown();
+    if (voice != null) voice.dispose();
     io.shutdown();
     network.shutdownNow();
     super.onDestroy();
@@ -322,9 +313,9 @@ public class Main extends Activity {
     else super.onBackPressed();
   }
 
-  void say(String s) {
-    if (ready) voice.speak(s, 0, null, "ja");
-    else toast("请在系统文字转语音设置中安装日语语音，之后重开应用");
+  protected void onStop() {
+    if (voice != null) voice.stop();
+    super.onStop();
   }
 
   int seen(int i) {
@@ -505,7 +496,7 @@ public class Main extends Activity {
     left.addView(sounds);
     sheet.addView(left, -1, -1);
     sheet.setContentDescription(a[0] + "，点按听发音");
-    sheet.setOnClickListener(v -> say(a[0]));
+    sheet.setOnClickListener(v -> voice.play(current, 0));
   }
 
   void companionLink() {
@@ -548,7 +539,7 @@ public class Main extends Activity {
     hint(b.kana(current) + "    /    " + a[5] + "    ·    " + a[6]);
     text(a[7]);
     hint(a[8]);
-    pair("▷  听单词", () -> say(a[4]), "▷  听例句", () -> say(a[7]));
+    pair("▷  听单词", () -> voice.play(current, 4), "▷  听例句", () -> voice.play(current, 7));
     space(6);
     heading("今日练习", "全部练习", () -> go(1));
     tasks();
@@ -604,7 +595,7 @@ public class Main extends Activity {
       text(a[3] + "    " + a[4] + "    " + a[5] + "    " + a[6]);
       hint(a[7] + "   " + a[8]);
       hint("掌握度 " + b.level(j) + "%    ·    还需答对 " + b.num("retry" + a[0], 0) + " 次");
-      pair("▷ 听单词", () -> say(a[4]), "▷ 听例句", () -> say(a[7]));
+      pair("▷ 听单词", () -> voice.play(j, 4), "▷ 听例句", () -> voice.play(j, 7));
     }
   }
 
@@ -744,7 +735,7 @@ public class Main extends Activity {
       text(a[7]);
       hint(a[8]);
       gap();
-      btn("▷  听读音", () -> say(a[4]));
+      btn("▷  听读音", () -> voice.play(i, 4));
       button("记住了，答题", true, () -> ask(i));
       return;
     }
@@ -758,8 +749,8 @@ public class Main extends Activity {
     title(new String[] {"选择读音", "听发音选词", "选择片假名", "选择中文"}[m]);
     gap();
     if (m == 1) {
-      btn("▷   重播", () -> say(a[4]));
-      say(a[4]);
+      btn("▷   重播", () -> voice.play(i, 4));
+      voice.play(i, 4);
       btn(
           "没有声音？改看假名",
           () -> {
@@ -809,7 +800,7 @@ public class Main extends Activity {
     hint(a[8]);
     hint("掌握度  " + b.level(i) + "%");
     gap();
-    btn("▷   听一遍", () -> say(a[4]));
+    btn("▷   听一遍", () -> voice.play(i, 4));
     pos++;
     checkpoint();
     if (pos == pool.size()) {
@@ -1299,68 +1290,129 @@ public class Main extends Activity {
   }
 
   void gallery() {
+    int group = Club.index(b.role());
+    gallery(group < 0 ? 3 : group, Math.max(0, current / 9));
+  }
+
+  void gallery(int group, int index) {
     reset("COLLECTION");
-    title("作品库");
-    hint("当前伙伴   /   " + b.role());
-    hint("关联到「" + b.word(current)[3] + "」 · 同一幅图可用于多个词。");
-    gap();
+    heading("插画作品库", "当前词 · " + b.word(current)[3], null);
+    hint("选中插画可查看原图、关联单词或分享。");
+    LinearLayout tabs = box(true);
+    add(tabs);
+    for (int r = 0; r < 4; r++) {
+      int pick = r;
+      String label = r == 3 ? "自选" : Club.NAMES[r].substring(2);
+      cell(tabs, action(label, r == group, () -> gallery(pick, 0)));
+    }
     ArrayList<String> names = new ArrayList<>();
-    for (String person : Club.NAMES) for (int j = 0; j < 3; j++) names.add(Club.sample(person, j));
-    names.add("rain");
-    for (String f : getFilesDir().list())
-      if (f.startsWith("art-")) {
-        boolean reference = false;
-        for (Map.Entry<String, ?> e : b.p.getAll().entrySet())
-          if (e.getKey().startsWith("ref") && f.equals(e.getValue())) reference = true;
-        if (!reference) names.add(f);
-      }
-    for (String name : names) {
-      ImageView v = new ImageView(this);
-      page.addView(v, -1, dp(160));
-      int ticket = epoch;
-      work(
-          io,
-          () -> {
-            if (ticket != epoch) return;
-            BitmapFactory.Options opt = new BitmapFactory.Options();
-            opt.inSampleSize = 6;
-            Bitmap img;
-            if (b.bundled(name))
+    if (group < 3) {
+      for (int j = 0; j < Club.COUNT; j++) names.add(Club.sample(Club.NAMES[group], j));
+    } else {
+      names.add("rain");
+      for (String f : getFilesDir().list())
+        if (f.startsWith("art-")) {
+          boolean reference = false;
+          for (Map.Entry<String, ?> e : b.p.getAll().entrySet())
+            if (e.getKey().startsWith("ref") && f.equals(e.getValue())) reference = true;
+          if (!reference) names.add(f);
+        }
+    }
+    int pages = (names.size() + 8) / 9;
+    int pageNo = Math.min(index, pages - 1);
+    LinearLayout controls = box(true);
+    add(controls);
+    cell(controls, action("‹", false, () -> gallery(group, Math.floorMod(pageNo - 1, pages))));
+    TextView position = label((pageNo + 1) + " / " + pages, 15, INK);
+    position.setGravity(17);
+    position.setMinHeight(dp(48));
+    cell(controls, position);
+    cell(controls, action("›", false, () -> gallery(group, (pageNo + 1) % pages)));
+    int ticket = epoch;
+    for (int row = 0; row < 3; row++) {
+      LinearLayout grid = box(true);
+      add(grid);
+      for (int col = 0; col < 3; col++) {
+        int j = pageNo * 9 + row * 3 + col;
+        LinearLayout tile = box(false);
+        cell(grid, tile);
+        if (j >= names.size()) continue;
+        String name = names.get(j);
+        boolean active = name.equals(b.art(current));
+        String desc =
+            group == 3
+                ? (name.equals("rain") ? "雨衣" : ("自选 " + j))
+                : b.id(j) + " · " + b.word(j)[3];
+        ImageView img = new ImageView(this);
+        img.setContentDescription(desc);
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        img.setBackground(paper(0xffeeeeee, active ? INK : WHITE));
+        img.setClipToOutline(true);
+        tile.addView(img, -1, dp(142));
+        TextView tag = label((active ? "✓ " : "") + desc, 13, INK);
+        tag.setGravity(17);
+        tile.addView(tag);
+        tile.setOnClickListener(v -> artDetails(name, desc, group, pageNo));
+        work(
+            io,
+            () -> {
+              if (epoch != ticket) return;
+              BitmapFactory.Options options = new BitmapFactory.Options();
+              options.inSampleSize = 4;
               try (InputStream in = b.openArt(name)) {
-                img = BitmapFactory.decodeStream(in, null, opt);
+                Bitmap pic = BitmapFactory.decodeStream(in, null, options);
+                ui(
+                    () -> {
+                      if (ticket == epoch) img.setImageBitmap(pic);
+                      else if (pic != null) pic.recycle();
+                    });
               }
-            else img = BitmapFactory.decodeFile(b.file(name).getPath(), opt);
-            Bitmap thumb = img;
+            });
+      }
+    }
+  }
+
+  void artDetails(String name, String desc, int group, int pageNo) {
+    reset("COLLECTION");
+    heading(desc, "返回作品库", () -> gallery(group, pageNo));
+    int ticket = epoch;
+    ImageView image = new ImageView(this);
+    image.setAdjustViewBounds(true);
+    image.setMaxHeight(dp(465));
+    add(image);
+    work(
+        io,
+        () -> {
+          try (InputStream in = b.openArt(name)) {
+            Bitmap bmp = BitmapFactory.decodeStream(in);
             ui(
                 () -> {
-                  if (ticket == epoch) v.setImageBitmap(thumb);
+                  if (ticket == epoch) image.setImageBitmap(bmp);
+                  else if (bmp != null) bmp.recycle();
                 });
-          });
-      if (name.startsWith("study-"))
-        hint(Club.NAMES[name.charAt(6) - 48] + "   /   " + b.word(name.charAt(8) - 48)[3]);
-      String links = "";
-      for (int i = 0; i < 46; i++) if (name.equals(b.art(i))) links += b.id(i);
-      hint(links.isEmpty() ? "未关联" : "已关联   " + links);
-      pair(
-          "关联到当前词",
-          () -> {
-            b.set(b.artKey(b.role(), current), name);
-            edit();
-          },
-          "分享原图",
-          () -> share(name));
-      if (links.isEmpty() && !b.bundled(name) && !b.p.getAll().containsValue(name))
-        btn(
-            "删除原图",
-            () ->
-                confirm(
-                    "永久删除这张未关联的插画？",
-                    () -> {
-                      b.file(name).delete();
-                      gallery();
-                    }));
-      rule();
-    }
+          }
+        });
+    String links = "";
+    for (int i = 0; i < 46; i++) if (name.equals(b.art(i))) links += b.id(i);
+    hint(links.isEmpty() ? "尚未关联到当前伙伴" : b.role() + " · 已关联 " + links);
+    pair(
+        "关联到「" + b.word(current)[3] + "」",
+        () -> {
+          b.set(b.artKey(b.role(), current), name);
+          go(2);
+        },
+        "分享原图",
+        () -> share(name));
+    if (links.isEmpty() && !b.bundled(name) && !b.p.getAll().containsValue(name))
+      btn(
+          "删除原图",
+          () ->
+              confirm(
+                  "永久删除这张未关联的插画？",
+                  () -> {
+                    b.file(name).delete();
+                    gallery(group, pageNo);
+                  }));
   }
 
   void share(String name) {
@@ -1369,7 +1421,7 @@ public class Main extends Activity {
         () -> {
           ContentValues cv = new ContentValues();
           cv.put("_display_name", "Glance-" + name + (name.equals("rain") ? ".png" : ""));
-          cv.put("mime_type", b.bundled(name) ? "image/png" : "image/jpeg");
+          cv.put("mime_type", name.endsWith(".jpg") ? "image/jpeg" : "image/png");
           Uri uri =
               getContentResolver()
                   .insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
@@ -1673,6 +1725,7 @@ public class Main extends Activity {
     entry(3, "语言模型", b.get("chatmodel", "未设置"), () -> provider("chat"));
     space(20);
     heading("学习与数据", "", null);
+    entry(6, "日语发音", "内置离线 · 试听", () -> voice.play(0, 7));
     int min = b.num("alarm", -1);
     entry(
         11,

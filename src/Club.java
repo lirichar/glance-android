@@ -1,6 +1,7 @@
 package ink.glance.study;
 
 final class Club {
+  static final int COUNT = 21;
   static final String[] NAMES = {"白石栞", "雨宫澪", "桐原千夏"};
   static final String[] MOTTOS = {"把容易混淆的词放进一句话里。", "先看画面，再试着说出那个词。", "跟着节拍，听清每一个长短音。"};
 
@@ -15,7 +16,7 @@ final class Club {
 
   static String sample(String role, int i) {
     int r = index(role);
-    return r < 0 || i < 0 || i > 2 ? "" : "study-" + r + "-" + i + ".png";
+    return r < 0 || i < 0 || i >= COUNT ? "" : "study-" + r + "-" + i + (i < 3 ? ".png" : ".jpg");
   }
 
   static String format(String template, String scene, String action, int sessions) {

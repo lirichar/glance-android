@@ -9,7 +9,7 @@ $url='http://127.0.0.1:8190'
 $descriptions=@('round glasses, straight long dark hair, neat bangs, blue eyes, navy blazer, red ribbon bow','ash brown bob haircut, gold hairpins, violet eyes, white short sleeved blouse with lavender bow, lilac plaid skirt','high red ponytail, amber eyes, burgundy athletic jacket with white stripes over a white T-shirt')
 foreach($i in $Words){foreach($r in $Roles){
  $dest="$out/study-$r-$i.png"
- if(Test-Path $dest){continue}
+ if($Variation -gt 0){$dest="$out/alt-$r-$i-$Variation.png"};if(Test-Path $dest){continue}
  if($r -eq 0 -and $i -eq 0){Copy-Item "$PSScriptRoot/shiori-rain.png" $dest;continue}
  $graph=Get-Content "$PSScriptRoot/shiori-rain-api.json" -Raw|ConvertFrom-Json -AsHashtable
  $graph['7'].inputs.x=@(96,528,992)[$r]
@@ -33,5 +33,5 @@ foreach($i in $Words){foreach($r in $Roles){
  curl.exe -fsS --retry 3 "$url/view?filename=$($f.filename)&subfolder=$($f.subfolder)&type=output" -o "$dest.part"
  if($LASTEXITCODE){throw "download"}
  Move-Item -LiteralPath "$dest.part" -Destination $dest
- "$(Get-Date -Format HH:mm:ss) $r $i"|Add-Content "$out/progress.log"
+ "$(Get-Date -Format HH:mm:ss) $r $i $Variation"|Add-Content "$out/render.log"
 }}
