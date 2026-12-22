@@ -168,12 +168,26 @@ class Book {
     g.drawText(s, x, y, t);
   }
 
-  Placement placement() {
-    return new Placement(num("top", 28), num("shift", 0));
+  String layoutKey(int i) {
+    return Placement.key(role(), id(i), art(i));
   }
 
-  void savePlacement(Placement value) {
-    p.edit().putInt("top", value.top).putInt("shift", value.shift).apply();
+  Placement placement(String key) {
+    Placement old =
+        new Placement(num("top", 28), num("shift", 0)).theme(num("caption", 1), num("dark", 0));
+    return Placement.read(get(key, ""), old);
+  }
+
+  Placement placement(int i) {
+    return placement(layoutKey(i));
+  }
+
+  void savePlacement(String key, Placement value) {
+    set(key, value.encode());
+  }
+
+  void savePlacement(int i, Placement value) {
+    savePlacement(layoutKey(i), value);
   }
 
   float aspect() {
@@ -187,59 +201,71 @@ class Book {
   Bitmap render(int i, int width) {
     int h = Math.round(width * aspect());
     Bitmap out = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888);
+    Placement layout = placement(i);
     Bitmap image = null;
     try {
       image = image(i);
     } catch (IOException ignored) {
     }
     try {
-      draw(new Canvas(out), width, h, i, image, placement());
+      draw(new Canvas(out), width, h, i, image, layout);
     } finally {
       if (image != null) image.recycle();
     }
     return out;
   }
 
+  static float[] imageSize(Bitmap image, Placement p, float height) {
+    float scale =
+        Math.max(1000f / image.getWidth(), (height * (1 - p.top / 100f)) / image.getHeight())
+            * p.zoom;
+    return new float[] {image.getWidth() * scale, image.getHeight() * scale * 2100f / height};
+  }
+
   void draw(Canvas g, float width, float h, int i, Bitmap b, Placement layout) {
     g.save();
     g.scale(width / 1000f, width / 1000f);
     float H = 1000f * h / width, top = H * layout.top / 100;
-    g.drawColor(num("dark", 0) == 1 ? Color.BLACK : Color.WHITE);
+    g.drawColor(layout.dark == 1 ? Color.BLACK : Color.WHITE);
     Paint t = new Paint(3);
-    t.setColor(0xffededed);
+    t.setColor(b == null ? 0xffededed : layout.dark == 1 ? Color.BLACK : Color.WHITE);
     g.drawRect(0, top, 1000, H, t);
     String[] a = word(i);
 
     if (b != null) {
-      boolean framed = art(i).matches("study-[12]-0[.]png");
-      float scale =
-          framed
-              ? Math.min(1000f / b.getWidth(), (H * .635f - top) / (.84f * b.getHeight()))
-              : Math.max(1000f / b.getWidth(), (H - top) / b.getHeight());
+      float[] wh = imageSize(b, layout, H);
+      Placement fit = layout.bounded(wh[0], wh[1]);
       g.save();
       g.clipRect(0, top, 1000, H);
-      float x = (1000 - b.getWidth() * scale) / 2;
-      g.drawBitmap(
-          b, null, new RectF(x, top, x + b.getWidth() * scale, top + b.getHeight() * scale), t);
+      float x = (1000 - wh[0]) / 2 + fit.x, y = top + fit.y * H / 2100f;
+      g.drawBitmap(b, null, new RectF(x, y, x + wh[0], y + wh[1] * H / 2100f), t);
       g.restore();
     } else {
       t.setColor(0xffdcdcdc);
       for (int k = 1; k < 36; k++) g.drawLine(0, top + 50 * k, 1000, top + 50 * k, t);
       t.setColor(0xff181818);
       t.setTextAlign(Paint.Align.CENTER);
-      float gap = Math.min(.59f, (1762 + layout.shift - Caption.height(a) - 120) / 2100f) * H - top;
+      float gap =
+          Math.min(.59f, (1762 + layout.shift - (Caption.height(a) + 120) * layout.size) / 2100f)
+                  * H
+              - top;
       line(g, t, a[0], 500, top + gap * .78f, gap * .77f, 800);
       t.setTextAlign(Paint.Align.LEFT);
     }
     g.save();
     g.scale(1, H / 2100);
+    float sx = layout.widthScale(), sy = layout.size;
+    int bottom = Placement.BASE + layout.shift;
+    g.translate(500 + layout.offset, bottom);
+    g.scale(sx, sy);
+    g.translate(-500, -bottom);
     Caption.paint(
         new Caption.Surface() {
           public void fade(int start, int end) {
             t.setShader(
                 new LinearGradient(
                     0, start, 0, end, 0x00ffffff, 0xf2ffffff, Shader.TileMode.CLAMP));
-            g.drawRect(0, start, 1000, 2100, t);
+            g.drawRect(-2000, start, 3000, 5000, t);
             t.setShader(null);
           }
 
@@ -266,12 +292,17 @@ class Book {
             t.setColor(color);
             t.setFakeBoldText(bold);
             t.setTextAlign(center ? Paint.Align.CENTER : Paint.Align.LEFT);
-            line(g, t, value, center ? x + width / 2 : x, baseline, size, width);
+            float anchor = center ? x + width / 2 : x;
+            g.save();
+            g.translate(anchor, baseline);
+            g.scale(sy / sx, 1);
+            line(g, t, value, 0, 0, size, width * sx / sy);
+            g.restore();
           }
         },
         a,
         kana(i),
-        num("caption", 1) == 1,
+        layout.style == 1,
         layout.shift);
     g.restore();
     g.restore();

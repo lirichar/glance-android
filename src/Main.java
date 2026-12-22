@@ -984,17 +984,25 @@ public class Main extends Activity {
           Bitmap result = pic;
           ui(
               () -> {
-                if (view == previewView && ticket == artTicket) view.show(i, result);
-                else if (result != null) result.recycle();
+                if (view == previewView && ticket == artTicket) {
+                  view.show(i, result);
+                  refreshLayout();
+                } else if (result != null) result.recycle();
               });
         });
   }
 
   void refreshLayout() {
     if (previewView != null) previewView.invalidate();
-    if (!onWall) return;
-    Placement p = b.placement();
-    layoutInfo.setText("上下拖动文字或留白边界 · 横滑换图 · 轻点放大");
+    if (!onWall || styles == null || clockInfo == null) return;
+    Placement p = b.placement(current);
+    displayStyle(p.style);
+    layoutInfo.setText(
+        "图片 "
+            + Math.round(p.zoom * 100)
+            + "%   ·   卡片 "
+            + Math.round(p.size * 100)
+            + "%   ·   本张自动保存");
     clockInfo.setText(
         "顶部纯色 " + p.top + "%   ·   文字底边 " + Math.round((1762 + p.shift) / 21f) + "%   ·   自动保存");
   }
@@ -1052,22 +1060,43 @@ public class Main extends Activity {
     int p = list.indexOf(current);
     current = list.get(p < 0 ? 0 : Math.floorMod(p + delta, list.size()));
     wallTitle.setText(wordTitle());
+    refreshLayout();
     reloadArt();
   }
 
   void selectStyle(int style) {
-    b.put("caption", style);
+    Placement p = b.placement(current);
+    b.savePlacement(current, p.theme(style, p.dark));
+    refreshLayout();
+  }
+
+  void displayStyle(int style) {
     for (int j = 0; j < 2; j++) {
       TextView v = (TextView) styles.getChildAt(j);
       v.setTextColor(j == style ? WHITE : INK);
       v.setBackground(paper(j == style ? INK : WHITE, j == style ? INK : 0xffdedede));
       v.setSelected(j == style);
     }
+  }
+
+  void resize(int target, float factor) {
+    Placement p = b.placement(current);
+    if (target == Placement.IMAGE && b.art(current).isEmpty()) {
+      toast("当前是黑白纸面，暂无图片");
+      return;
+    }
+    float focusY = target == Placement.IMAGE ? (2100 + p.top * 21) / 2f : 1762 + p.shift;
+    Placement result = p.change(target, 0, 0, factor, 500, focusY);
+    if (previewView != null && previewView.ready && previewView.art != null) {
+      float[] wh = Book.imageSize(previewView.art, result, 1000f * b.aspect());
+      result = result.bounded(wh[0], wh[1]);
+    }
+    b.savePlacement(current, result);
     refreshLayout();
   }
 
   void movePart(int part, int delta) {
-    b.savePlacement(b.placement().drag(part, delta));
+    b.savePlacement(current, b.placement(current).drag(part, delta));
     refreshLayout();
   }
 
@@ -1104,7 +1133,7 @@ public class Main extends Activity {
                     })));
     cell(apply, action("轮换所选范围", true, this::rotation));
     space(8);
-    int style = b.num("caption", 1);
+    int style = b.placement(current).style;
     styles = box(true);
     add(styles);
     for (int j = 0; j < 2; j++) {
@@ -1113,13 +1142,15 @@ public class Main extends Activity {
     }
     layoutInfo = label("", 13, MUTE);
     add(layoutInfo);
+    hint("拖动图片或文字，双指缩放。横滑顶部留白换图，轻点放大。");
+    pair("图片 −", () -> resize(Placement.IMAGE, .9f), "图片 ＋", () -> resize(Placement.IMAGE, 1.1f));
+    pair("卡片 −", () -> resize(Placement.TEXT, .9f), "卡片 ＋", () -> resize(Placement.TEXT, 1.1f));
     pair("↑  上移", () -> movePart(Placement.TEXT, -42), "↓  下移", () -> movePart(Placement.TEXT, 42));
     btn(
-        "恢复默认布局",
+        "仅重置本张布局",
         () -> {
-          b.savePlacement(new Placement(28, 0));
-          b.put("dark", 0);
-          selectStyle(1);
+          b.savePlacement(current, new Placement(28, 0));
+          refreshLayout();
         });
     entry(4, "学习伙伴", b.role(), this::companions);
     progress = label(b.get("batch", ""), 13, MUTE);
@@ -1147,12 +1178,14 @@ public class Main extends Activity {
     pair(
         "纯白",
         () -> {
-          b.put("dark", 0);
+          Placement p = b.placement(current);
+          b.savePlacement(current, p.theme(p.style, 0));
           refreshLayout();
         },
         "纯黑",
         () -> {
-          b.put("dark", 1);
+          Placement p = b.placement(current);
+          b.savePlacement(current, p.theme(p.style, 1));
           refreshLayout();
         });
     activeRange = label("当前轮换范围    " + b.get("active", "尚未应用"), 13, MUTE);

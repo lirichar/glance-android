@@ -111,6 +111,36 @@ class Check {
       }
     }
     System.out.println("4788 drag, hit region and clock boundary cases OK.");
+    Placement original = new Placement(28, 0);
+    Placement photo = original.change(Placement.IMAGE, 75, -120, 2, 220, 830);
+    assert photo.zoom == 2 && photo.x == 355 && photo.y == -362;
+    assert photo.size == 1 && photo.shift == 0;
+    Placement card = photo.change(Placement.TEXT, 80, -90, .7f, 500, 1762);
+    assert card.size == .7f
+        && card.shift == -90
+        && card.offset == 80
+        && card.zoom == 2
+        && card.x == 355;
+    assert card.hit(580, 1600, 250, 10) == Placement.TEXT;
+    assert card.hit(35, 1600, 250, 10) == Placement.NONE;
+    String key = Placement.key("a", "い", "art1");
+    Map<String, String> layouts = new HashMap<>();
+    layouts.put(key, card.theme(0, 1).encode());
+    assert !layouts.containsKey(Placement.key("a", "い", "art2"));
+    assert !layouts.containsKey(Placement.key("b", "い", "art1"));
+    assert !layouts.containsKey(Placement.key("a", "う", "art1"));
+    assert Placement.read(layouts.get(key), original).encode().equals(card.theme(0, 1).encode());
+    assert Placement.read("oops", original) == original;
+    for (int top = 16; top <= 43; top++)
+      for (float size : new float[] {.2f, .55f, .9f, 1, 1.25f, 1.45f, 3f}) {
+        Placement p =
+            new Placement(top, -9999, 1, 0, 10, 9999, -9999, size, 500).bounded(1000, 1200);
+        assert p.zoom == 4 && p.x <= 840 && p.y >= -960;
+        assert p.size >= .55f && p.size <= 1.45f;
+        assert p.offset + 457 * p.widthScale() <= 500;
+        assert p.shift + Placement.BASE - 508 * p.size > top * 21;
+      }
+    System.out.println("Focal zoom, card and image isolation, persisted layouts and limits OK.");
     assert Learning.update(95, true) == 100;
     assert Learning.update(20, false) == 0;
     assert Learning.update(60, false) == 30;
