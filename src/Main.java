@@ -23,7 +23,7 @@ public class Main extends Activity {
   boolean ready;
   int tab, current;
   volatile int epoch;
-  boolean onWall;
+  boolean onWall, primary;
   TextView progress;
   final ExecutorService io = Executors.newSingleThreadExecutor();
   final ExecutorService network = Executors.newSingleThreadExecutor();
@@ -121,9 +121,13 @@ public class Main extends Activity {
 
   TextView action(String s, boolean black, Runnable r) {
     TextView v = label(s, 15, black ? WHITE : INK);
-    v.setBackground(paper(black ? INK : WHITE, black ? INK : 0xffd8d8d8));
+    v.setBackground(
+        new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(black ? 0x40ffffff : 0x16000000),
+            paper(black ? INK : WHITE, black ? INK : 0xffdedede),
+            null));
     v.setGravity(Gravity.CENTER);
-    v.setMinHeight(dp(50));
+    v.setMinHeight(dp(48));
     v.setPadding(dp(7), dp(10), dp(7), dp(10));
     v.setOnClickListener(
         x -> {
@@ -180,6 +184,7 @@ public class Main extends Activity {
   }
 
   void reset(String section) {
+    primary = false;
     onWall = false;
     epoch++;
     page.removeAllViews();
@@ -188,10 +193,30 @@ public class Main extends Activity {
     String[] names = {"今日", "练习", "壁纸", "词库", "我的"};
     for (int j = 0; j < 5; j++) {
       int i = j;
-      cell(nav, action(names[j], tab == i, () -> go(i)));
+      boolean active = tab == i;
+      int color = active ? INK : 0xff777777;
+      TextView item = label(names[i], 12, color);
+      item.setGravity(Gravity.CENTER);
+      item.setMinHeight(dp(52));
+      item.setCompoundDrawables(null, new InkIcon(i, color, dp(22), active), null, null);
+      item.setCompoundDrawablePadding(dp(4));
+      item.setSelected(active);
+      if (active) item.setTypeface(Typeface.DEFAULT_BOLD);
+      item.setOnClickListener(v -> go(i));
+      cell(nav, item);
     }
-    hint("一 瞥     /     " + section);
-    gap();
+    LinearLayout mast = box(true);
+    mast.setGravity(Gravity.CENTER_VERTICAL);
+    TextView brand = label("一 瞥", 15, INK);
+    brand.setTypeface(Typeface.SERIF, Typeface.BOLD);
+    mast.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView marker = label(section, 11, MUTE);
+    marker.setTypeface(Typeface.MONOSPACE);
+    mast.addView(marker);
+    add(mast);
+    space(4);
+    hairline();
+    space(8);
   }
 
   void go(int i) {
@@ -242,7 +267,10 @@ public class Main extends Activity {
     scroll.addView(page);
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     nav = box(true);
-    nav.setPadding(dp(6), dp(6), dp(6), dp(7));
+    View divider = new View(this);
+    divider.setBackgroundColor(0xffe4e4e4);
+    root.addView(divider, -1, 1);
+    nav.setPadding(dp(6), 0, dp(6), dp(1));
     root.addView(nav, -1, -2);
     setContentView(root);
     voice =
@@ -274,7 +302,8 @@ public class Main extends Activity {
             quiz = false;
             go(1);
           });
-    } else if (tab != 0) go(0);
+    } else if (!primary) go(tab);
+    else if (tab != 0) go(0);
     else super.onBackPressed();
   }
 
@@ -300,43 +329,214 @@ public class Main extends Activity {
     return b.day().equals(b.get(old ? "review" : "new", ""));
   }
 
+  InkIcon icon(int kind, int color, int size) {
+    return new InkIcon(kind, color, dp(size), false);
+  }
+
+  void space(int h) {
+    page.addView(new View(this), -1, dp(h));
+  }
+
+  void hairline() {
+    View v = new View(this);
+    v.setBackgroundColor(0xffe9e9e9);
+    page.addView(v, -1, 1);
+  }
+
+  void heading(String name, String note, Runnable r) {
+    LinearLayout row = box(true);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    add(row);
+    TextView title = label(name, 19, INK);
+    title.setTypeface(Typeface.DEFAULT_BOLD);
+    row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView info = label(note, 13, MUTE);
+    if (r != null) {
+      info.setCompoundDrawables(null, null, icon(5, MUTE, 15), null);
+      row.setOnClickListener(v -> r.run());
+      row.setMinimumHeight(dp(48));
+    }
+    row.addView(info);
+  }
+
+  void entry(int symbol, String title, String value, Runnable r) {
+    LinearLayout row = box(true);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setMinimumHeight(dp(52));
+    row.setOnClickListener(v -> r.run());
+    row.setBackground(
+        new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x16000000), null, paper(WHITE, WHITE)));
+    TextView name = label(title, 15, INK);
+    name.setCompoundDrawables(icon(symbol, INK, 20), null, null, null);
+    name.setCompoundDrawablePadding(dp(13));
+    row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView info = label(value, 13, MUTE);
+    info.setSingleLine();
+    info.setMaxWidth(dp(136));
+    info.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    info.setCompoundDrawables(null, null, icon(5, MUTE, 16), null);
+    info.setCompoundDrawablePadding(dp(6));
+    row.addView(info);
+    add(row);
+    hairline();
+  }
+
+  void meter(int value, int max) {
+    ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    bar.setMax(max);
+    bar.setProgress(value);
+    bar.setProgressTintList(android.content.res.ColorStateList.valueOf(INK));
+    bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffeaeaea));
+    page.addView(bar, -1, dp(9));
+  }
+
+  void portrait(FrameLayout parent, int i, boolean avatar) {
+    String role = b.role(), source = b.art(i);
+    if (!avatar && source.isEmpty()) return;
+    if (avatar) {
+      source = b.get("ref" + role, "");
+      if (source.isEmpty()) source = Club.sample(role, 0);
+    }
+    if (source.isEmpty()) return;
+    final String art = source;
+    int ticket = epoch;
+    ImageView photo =
+        new ImageView(this) {
+          protected void onDraw(Canvas c) {
+            if (getDrawable() == null) return;
+            int w = getWidth(), h = getHeight();
+            float scale =
+                Math.max(
+                    (float) w / getDrawable().getIntrinsicWidth(),
+                    (float) h / getDrawable().getIntrinsicHeight());
+            float height = getDrawable().getIntrinsicHeight() * scale;
+            Matrix matrix = new Matrix();
+            matrix.setScale(scale, scale);
+            matrix.postTranslate(
+                (w - scale * getDrawable().getIntrinsicWidth()) / 2,
+                Math.max(h - height, Math.min(0, h * .46f - height * .295f)));
+            c.save();
+            c.concat(matrix);
+            getDrawable()
+                .setBounds(
+                    0, 0, getDrawable().getIntrinsicWidth(), getDrawable().getIntrinsicHeight());
+            getDrawable().draw(c);
+            c.restore();
+          }
+        };
+    ColorMatrix mono = new ColorMatrix();
+    mono.setSaturation(0);
+    photo.setColorFilter(new ColorMatrixColorFilter(mono));
+    parent.addView(photo, new FrameLayout.LayoutParams(-1, -1));
+    work(
+        io,
+        () -> {
+          if (ticket != epoch) return;
+          try (InputStream in = b.openArt(art)) {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = avatar ? 4 : 2;
+            Bitmap pic = BitmapFactory.decodeStream(in, null, options);
+            ui(
+                () -> {
+                  if (ticket == epoch) photo.setImageBitmap(pic);
+                  else if (pic != null) pic.recycle();
+                });
+          }
+        });
+  }
+
+  void feature(String[] a) {
+    FrameLayout sheet = new FrameLayout(this);
+    sheet.setBackground(paper(0xfff6f6f6, 0xffeeeeee));
+    sheet.setClipToOutline(true);
+    page.addView(sheet, -1, dp(getResources().getConfiguration().screenHeightDp < 800 ? 162 : 188));
+    FrameLayout scene = new FrameLayout(this);
+    sheet.addView(scene, new FrameLayout.LayoutParams(-1, -1));
+    portrait(scene, current, b.art(current).isEmpty());
+    View wash = new View(this);
+    wash.setBackground(
+        new GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[] {0xfff6f6f6, 0xf8f6f6f6, 0x22f6f6f6, 0x00f6f6f6, 0x00f6f6f6}));
+    scene.addView(wash, -1, -1);
+    scene.setTranslationX(dp(56));
+    View grain =
+        new View(this) {
+          final Paint pen = new Paint(3);
+
+          protected void onDraw(Canvas c) {
+            pen.setColor(0x1c000000);
+            for (int x = dp(6); x < getWidth() * .38f; x += dp(10))
+              for (int y = dp(6); y < getHeight(); y += dp(10))
+                c.drawCircle(x, y, dp(1) * .62f, pen);
+          }
+        };
+    sheet.addView(grain, -1, -1);
+    LinearLayout left = box(false);
+    left.setGravity(Gravity.CENTER_VERTICAL);
+    left.setPadding(dp(19), 0, 0, 0);
+    TextView num = label(String.format(Locale.ROOT, "NO. %02d   /   46", current + 1), 11, MUTE);
+    num.setTypeface(Typeface.MONOSPACE);
+    left.addView(num);
+    TextView glyph = label(a[0], 70, INK);
+    glyph.setTypeface(Typeface.SERIF);
+    glyph.setPadding(0, 0, 0, 0);
+    left.addView(glyph);
+    TextView sounds = label(a[1] + "    /    " + a[2], 18, INK);
+    sounds.setCompoundDrawables(null, null, icon(6, INK, 18), null);
+    sounds.setCompoundDrawablePadding(dp(12));
+    left.addView(sounds);
+    sheet.addView(left, -1, -1);
+    sheet.setContentDescription(a[0] + "，点按听发音");
+    sheet.setOnClickListener(v -> say(a[0]));
+  }
+
+  void companionLink() {
+    LinearLayout row = box(true);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setMinimumHeight(dp(66));
+    FrameLayout avatar = new FrameLayout(this);
+    GradientDrawable circle = paper(0xffeeeeee, WHITE);
+    circle.setShape(GradientDrawable.OVAL);
+    avatar.setBackground(circle);
+    avatar.setClipToOutline(true);
+    portrait(avatar, current, true);
+    row.addView(avatar, dp(44), dp(44));
+    TextView name = label(b.role() + "   ·   " + Club.stage(b.sessions(b.role())), 16, INK);
+    name.setPadding(dp(12), 0, 0, 0);
+    row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView link = label("切换伙伴", 13, MUTE);
+    link.setCompoundDrawables(null, null, icon(5, MUTE, 15), null);
+    row.addView(link);
+    row.setOnClickListener(v -> companions());
+    add(row);
+  }
+
   void home() {
     reset(b.day().replace("-", "  .  "));
-    title("今天，读一点。");
-    TextView who =
-        label(
-            b.role() + "    /    " + Club.stage(b.sessions(b.role())) + "    ·    切换学习伙伴  →",
-            14,
-            INK);
-    who.setOnClickListener(v -> companions());
-    add(who);
-    int learned = 0;
-    for (int i = 0; i < b.words.size(); i++) if (seen(i) > 0) learned++;
-    hint("五十音   /   已学 " + learned + "  ·  共 46      累计打卡 " + b.num("days", 0) + " 天");
-    gap();
+    if (!b.range("scope").contains(current)) current = b.range("scope").get(0);
+    primary = true;
+    heading("今日一词", "累计打卡 " + b.num("days", 0) + " 天", this::history);
     String[] a = b.word(current);
-    TextView hero = label(a[0] + "   " + a[1] + "    " + a[2], 48, INK);
-    hero.setGravity(17);
-    hero.setBackground(paper(0xfff6f6f6, 0xffeeeeee));
-    hero.setMinHeight(dp(154));
-    hero.setOnClickListener(v -> say(a[0]));
-    add(hero);
-    gap();
-    title(a[3] + "   " + a[4]);
-    hint(b.kana(current) + "    /    " + a[5] + "    ·    " + a[6]);
-    text(a[7]);
-    hint(a[8]);
-    gap();
-    pair("▷  听单词", () -> say(a[4]), "▷  听例句", () -> say(a[7]));
-    rule();
-    tasks();
-    btn(
-        "换一张学习卡",
+    feature(a);
+    space(4);
+    heading(
+        a[3] + "   " + a[4],
+        "换一词",
         () -> {
           List<Integer> list = b.range("scope");
           current = list.get((list.indexOf(current) + 1) % list.size());
           home();
         });
+    hint(b.kana(current) + "    /    " + a[5] + "    ·    " + a[6]);
+    text(a[7]);
+    hint(a[8]);
+    pair("▷  听单词", () -> say(a[4]), "▷  听例句", () -> say(a[7]));
+    space(6);
+    heading("今日练习", "全部练习", () -> go(1));
+    tasks();
+    companionLink();
   }
 
   String scopeKey() {
@@ -402,10 +602,17 @@ public class Main extends Activity {
               : done(old)
                   ? (count > 0 ? "已完成 · 加练" : "已完成")
                   : count == 0 ? (old ? "次日开放" : "范围内已学完") : Math.min(5, count) + " 题";
-      button(
-          (old ? "02     复习旧词" : "01     学习新词") + "          " + msg,
-          saved != null || (!done(old) && count > 0),
-          () -> start(old));
+      boolean active = saved != null || (!done(old) && count > 0);
+      TextView task =
+          action(
+              (old ? "02     复习旧词" : "01     学习新词") + "      " + msg,
+              !old && active,
+              () -> start(old));
+      task.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+      task.setPadding(dp(16), dp(10), dp(13), dp(10));
+      task.setCompoundDrawables(null, null, icon(5, !old && active ? WHITE : INK, 18), null);
+      add(task);
+      space(7);
     }
     hint(b.day().equals(b.get("done", "")) ? "✓  今日已打卡" : "完成今天可用的两组即可打卡，无需计时。");
   }
@@ -442,21 +649,27 @@ public class Main extends Activity {
 
   void study() {
     reset("PRACTICE");
+    primary = true;
     title("随手练习");
-    btn("近七天    ·    今日已答 " + b.num("attempts" + b.day(), 0) + " 题", this::history);
-    hint("范围   /   " + b.get("scope", "あいうえお"));
+    int count = b.num("attempts" + b.day(), 0), correct = b.num("hits" + b.day(), 0);
+    entry(
+        7,
+        "今日 " + count + " 题",
+        count == 0 ? "近七天" : Math.round(100f * correct / count) + "% 正确",
+        this::history);
+    space(12);
+    heading("每日任务", "调整范围", () -> go(3));
     tasks();
-    gap();
-    btn("错题本     /     " + mistakes().size() + " 个待巩固", this::notebook);
-    btn("调整学习范围", () -> go(3));
-    rule();
-    text("专项练习");
-    hint("不计入每日任务，成绩仍会影响锁屏频率。");
+    entry(8, "错题本", mistakes().size() + " 个待巩固", this::notebook);
+    space(18);
+    heading("专项练习", "每组最多 5 题", null);
     String[] modes = {"看假名选读音", "听发音选词", "平片假名配对", "看词选中文"};
     for (int j = 0; j < 4; j++) {
       int m = j;
-      btn(
+      entry(
+          new int[] {6, 9, 3, 1}[j],
           modes[j],
+          "",
           () -> {
             List<Integer> list = b.range("scope");
             Collections.shuffle(list);
@@ -613,8 +826,19 @@ public class Main extends Activity {
 
   void library() {
     reset("LIBRARY    /    01");
-    title("五十音");
-    hint("点选假名调整范围，长按打开单词与插图。");
+    primary = true;
+    int learned = 0;
+    for (int i = 0; i < 46; i++) if (seen(i) > 0) learned++;
+    heading("五十音", "已学 " + learned + " / 46", null);
+    meter(learned, 46);
+    heading(
+        "已选 " + b.range("scope").size() + " 个",
+        "查看壁纸",
+        () -> {
+          current = b.range("scope").get(0);
+          go(2);
+        });
+    hint("点按选词，长按编辑。下方短线表示掌握度。");
     gap();
     String scope = b.get("scope", "あいうえお");
     for (int start = 0; start < 46; ) {
@@ -627,7 +851,7 @@ public class Main extends Activity {
         boolean selected = scope.contains(k);
         TextView v =
             action(
-                k + "\n" + b.level(i) + "%",
+                k,
                 selected,
                 () -> {
                   String change = selected ? scope.replace(k, "") : scope + k;
@@ -640,6 +864,39 @@ public class Main extends Activity {
                   library();
                   scroll.post(() -> scroll.scrollTo(0, y));
                 });
+        v.setTextSize(21);
+        v.setMinHeight(dp(50));
+        v.setPadding(0, dp(4), 0, dp(4));
+        v.setContentDescription(k + " 掌握度 " + b.level(i) + "%" + (selected ? " 已选" : " 未选"));
+        android.graphics.drawable.Drawable mark =
+            new android.graphics.drawable.Drawable() {
+              Paint pen = new Paint(3);
+
+              public void draw(Canvas g) {
+                Rect r = getBounds();
+                pen.setStrokeCap(Paint.Cap.ROUND);
+                pen.setStrokeWidth(dp(2));
+                pen.setColor(selected ? 0xff555555 : 0xffe2e2e2);
+                g.drawLine(0, dp(2), r.width(), dp(2), pen);
+                pen.setColor(selected ? WHITE : INK);
+                if (b.level(i) > 0) g.drawLine(0, dp(2), r.width() * b.level(i) / 100f, dp(2), pen);
+              }
+
+              public void setAlpha(int alpha) {
+                pen.setAlpha(alpha);
+              }
+
+              public void setColorFilter(ColorFilter f) {
+                pen.setColorFilter(f);
+              }
+
+              public int getOpacity() {
+                return PixelFormat.TRANSLUCENT;
+              }
+            };
+        mark.setBounds(0, 0, dp(23), dp(4));
+        v.setCompoundDrawables(null, null, null, mark);
+        v.setCompoundDrawablePadding(dp(4));
         v.setOnLongClickListener(
             x -> {
               current = i;
@@ -715,10 +972,61 @@ public class Main extends Activity {
                     });
               });
         });
+    if (onWall)
+      img.setOnTouchListener(
+          new View.OnTouchListener() {
+            float x, y;
+            boolean moving;
+
+            public boolean onTouch(View v, MotionEvent e) {
+              float dx = e.getX() - x, dy = e.getY() - y;
+              switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                  x = e.getX();
+                  y = e.getY();
+                  moving = false;
+                  return true;
+                case MotionEvent.ACTION_MOVE:
+                  if (Math.abs(dx) > dp(12) && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+                    moving = true;
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                  }
+                  return true;
+                case MotionEvent.ACTION_UP:
+                  if (moving && Math.abs(dx) > dp(38)) next(dx < 0 ? 1 : -1);
+                  else if (!moving && Math.abs(dy) < dp(10)) v.performClick();
+                  return true;
+                default:
+                  return true;
+              }
+            }
+          });
     img.setPadding(2, 2, 2, 2);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(174), dp(363));
+    img.setClipToOutline(true);
+    int height =
+        Math.min(dp(502), Math.round(getResources().getDisplayMetrics().heightPixels * .54f));
+    int width =
+        Math.min(
+            getResources().getDisplayMetrics().widthPixels - dp(150), Math.round(height * .47f));
+    width = Math.max(dp(115), width);
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(width, Math.min(height, Math.round(width * 2.15f)));
     lp.gravity = 17;
-    page.addView(img, lp);
+    if (onWall) {
+      LinearLayout stage = box(true);
+      stage.setGravity(Gravity.CENTER);
+      add(stage);
+      for (int side : new int[] {-1, 1}) {
+        if (side == 1) stage.addView(img, lp);
+        TextView arrow = label("", 12, INK);
+        arrow.setGravity(Gravity.CENTER);
+        arrow.setMinHeight(dp(84));
+        arrow.setCompoundDrawables(null, icon(side == -1 ? 12 : 5, INK, 24), null, null);
+        arrow.setContentDescription(side == -1 ? "上一张" : "下一张");
+        arrow.setOnClickListener(v -> next(side));
+        cell(stage, arrow);
+      }
+    } else page.addView(img, lp);
     work(
         io,
         () -> {
@@ -745,14 +1053,35 @@ public class Main extends Activity {
 
   void wall() {
     reset("CANVAS    /    " + modeName());
-    title(b.id(current) + "   " + b.word(current)[3] + "  ·  " + b.word(current)[6]);
-    hint(
-        "已选 "
-            + b.range("scope").size()
-            + " 张    /    "
-            + (b.art(current).isEmpty() ? "黑白纸面" : "已关联插画"));
+    primary = true;
+    onWall = true;
+    heading(
+        b.id(current) + "   " + b.word(current)[3] + "   /   " + b.word(current)[5],
+        "范围 " + b.range("scope").size() + " 张",
+        () -> go(3));
     preview();
-    gap();
+    space(10);
+    LinearLayout apply = box(true);
+    add(apply);
+    cell(
+        apply,
+        action(
+            "仅设这一张",
+            false,
+            () ->
+                confirm(
+                    "将覆盖当前锁屏。自动轮换开启时，下次仍会更换。",
+                    () -> {
+                      int i = current;
+                      work(
+                          io,
+                          () -> {
+                            Book.apply(b, i);
+                            ui(() -> toast("已设置锁屏"));
+                          });
+                    })));
+    cell(apply, action("轮换所选范围", true, this::rotation));
+    space(8);
     int style = b.num("caption", 1);
     LinearLayout styles = box(true);
     add(styles);
@@ -770,7 +1099,7 @@ public class Main extends Activity {
     }
     int shift = b.num("shift", 0);
     hint(
-        "点按图片放大   /   文字位置   ·   "
+        "滑动换图 · 点按放大   /   "
             + (shift == 0 ? "底部安全线" : "上移 " + (-shift / 21) + "%")
             + "    /    自动保存");
     pair(
@@ -784,30 +1113,13 @@ public class Main extends Activity {
           b.put("shift", Math.min(0, shift + 42));
           wall();
         });
-    btn(b.role() + "    ·    切换学习伙伴", this::companions);
-    onWall = true;
+    entry(4, "学习伙伴", b.role(), this::companions);
     progress = label(b.get("batch", ""), 13, MUTE);
     add(progress);
     if (busy) btn("停止后续生成", () -> stop = true);
-    pair("←  上一张", () -> next(-1), "下一张  →", () -> next(1));
-    gap();
-    button("批量应用所选范围", true, this::rotation);
+
     pair("编辑这一张", this::edit, "批量生成", () -> generate(b.range("scope")));
     btn("调整学习范围", () -> go(3));
-    btn(
-        "单次设置当前锁屏",
-        () ->
-            confirm(
-                "将覆盖当前锁屏。自动轮换开启时，下次仍会更换。",
-                () -> {
-                  int i = current;
-                  work(
-                      io,
-                      () -> {
-                        Book.apply(b, i);
-                        ui(() -> toast("已设置锁屏"));
-                      });
-                }));
     btn("导出当前成品", () -> export(true));
     if (b.num("mode", 0) != 0) btn("关闭轮换", () -> rotate(0));
     hint(b.get("error", ""));
@@ -1286,21 +1598,23 @@ public class Main extends Activity {
 
   void settings() {
     reset("SETTINGS");
+    primary = true;
     title("我的手帐");
-    hint("仅保存在本机    /    无需账号");
-    gap();
-    btn("学习伙伴    ·    " + b.role(), this::companions);
-    btn("编辑角色与参考图", this::roles);
-    btn("插画作品库", this::gallery);
-    rule();
-    text("自定义接口");
-    btn("文生图    /    " + b.get("drawmodel", "未设置"), () -> provider("draw"));
-    btn("图生图    /    " + b.get("editmodel", "未设置"), () -> provider("edit"));
-    btn("语言模型    /    " + b.get("chatmodel", "未设置"), () -> provider("chat"));
-    rule();
+    companionLink();
+    entry(1, "编辑角色与参考图", "", this::roles);
+    entry(2, "插画作品库", "", this::gallery);
+    space(20);
+    heading("模型接口", "仅保存在本机", null);
+    entry(2, "文生图", b.get("drawmodel", "未设置"), () -> provider("draw"));
+    entry(10, "图生图", b.get("editmodel", "未设置"), () -> provider("edit"));
+    entry(3, "语言模型", b.get("chatmodel", "未设置"), () -> provider("chat"));
+    space(20);
+    heading("学习与数据", "", null);
     int min = b.num("alarm", -1);
-    btn(
-        "每日提醒    " + (min < 0 ? "关闭" : String.format(Locale.ROOT, "%02d:%02d", min / 60, min % 60)),
+    entry(
+        11,
+        "每日提醒",
+        (min < 0 ? "关闭" : String.format(Locale.ROOT, "%02d:%02d", min / 60, min % 60)),
         () -> {
           permission();
           new TimePickerDialog(
@@ -1324,8 +1638,8 @@ public class Main extends Activity {
             settings();
           });
     hint("系统可能延迟提醒。手机重启后请打开应用并重新启用轮换。");
-    rule();
-    text("学习记录与例句");
+    entry(7, "近七天记录", "", this::history);
+    space(10);
     hint("包含进度、范围、例句和绘画场景，不含密钥、角色与图片。");
     pair("导出备份", () -> export(false), "合并导入", () -> confirm("同名记录将被导入内容覆盖。", () -> pick(12)));
   }
