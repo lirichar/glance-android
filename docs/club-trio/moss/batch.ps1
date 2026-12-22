@@ -16,6 +16,9 @@ foreach($i in $Words){foreach($r in $Roles){
  $graph['7'].inputs.width=@(480,448,528)[$r]
  $graph['8'].inputs.prompt="Replace the white background and change her pose to illustrate this scene: $($scenes[$i]) Remove any unrelated props from the original. Keep exactly the same young adult woman, face, $($descriptions[$r]), delicate luminous anime illustration style, thin colored outlines and soft detailed shading. Single character, full bleed portrait, upper body, face in upper third, important objects beside her face, rich atmospheric environment, no lettering."
  $graph['11'].inputs.seed=721123+$r*100+$i+1000*$Variation
+ if($i -eq 36 -and $r -eq 1){
+  $graph['8'].inputs.prompt=$graph['8'].inputs.prompt.Replace('white short sleeved blouse with lavender bow, lilac plaid skirt','lavender long-sleeved winter coat with thick white fur cuffs and warm knitted mittens')
+ }
  $graph['13'].inputs.filename_prefix="club-trio/glance06/study-$r-$i"
  $body=@{prompt=$graph}|ConvertTo-Json -Compress -Depth 16
  $job="$out/$r-$i-$Variation.id"

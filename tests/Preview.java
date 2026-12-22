@@ -36,11 +36,7 @@ class Preview {
             g.scale(width / 1000., width / 1000.);
             g.setColor(new Color(0xededed));
             g.fill(new Rectangle2D.Float(0, top, 1000, H));
-            float scale =
-                i == 0 && r != 0
-                    ? Math.min(
-                        1000f / source.getWidth(), (.635f * H - top) / (.84f * source.getHeight()))
-                    : Math.max(1000f / source.getWidth(), (H - top) / source.getHeight());
+            float scale = Math.max(1000f / source.getWidth(), (H - top) / source.getHeight());
             g.drawImage(
                 source,
                 new AffineTransform(

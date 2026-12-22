@@ -43,7 +43,7 @@ class Check {
             javax.imageio.ImageIO.read(Paths.get("assets", file).toFile());
         assert image.getWidth() >= 768 && image.getWidth() * 3 == image.getHeight() * 2;
       }
-    assert samples.size() == 3 * Club.COUNT && Club.sample(Club.NAMES[0], 46).isEmpty();
+    assert samples.size() == 138 && Club.sample(Club.NAMES[0], 46).isEmpty();
     System.out.println(samples.size() + " illustrations decoded. Role templates and stages OK.");
     for (int i = 0; i < 46; i++)
       for (String prefix : new String[] {"k", "w", "s"}) {

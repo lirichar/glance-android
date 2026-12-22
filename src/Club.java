@@ -1,7 +1,7 @@
 package ink.glance.study;
 
 final class Club {
-  static final int COUNT = 21;
+  static final int COUNT = 46;
   static final String[] NAMES = {"白石栞", "雨宫澪", "桐原千夏"};
   static final String[] MOTTOS = {"把容易混淆的词放进一句话里。", "先看画面，再试着说出那个词。", "跟着节拍，听清每一个长短音。"};
 

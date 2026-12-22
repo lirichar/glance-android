@@ -6,7 +6,8 @@ $b=".tools/android-15"
 $j=".tools/android-35/android.jar"
 function Confirm-BuildStep { if ($LASTEXITCODE) {throw "Build failed $LASTEXITCODE"} }
 New-Item -Force -Type Directory out,out/classes | Out-Null
-& "$b/aapt.exe" package -f -M AndroidManifest.xml -S res -A assets -I $j -F out/base.apk
+# AssetManager.openFd requires uncompressed audio for offline playback.
+& "$b/aapt.exe" package -f -0 wav -M AndroidManifest.xml -S res -A assets -I $j -F out/base.apk
 Confirm-BuildStep
 & "$bin/javac" -source 8 -target 8 -bootclasspath "$j;$b/core-lambda-stubs.jar" -encoding UTF-8 -d out/classes (Get-ChildItem src/*.java).FullName
 Confirm-BuildStep
