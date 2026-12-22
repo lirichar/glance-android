@@ -168,29 +168,48 @@ class Book {
     g.drawText(s, x, y, t);
   }
 
-  Bitmap render(int i, int width) {
+  Placement placement() {
+    return new Placement(num("top", 28), num("shift", 0));
+  }
+
+  void savePlacement(Placement value) {
+    p.edit().putInt("top", value.top).putInt("shift", value.shift).apply();
+  }
+
+  float aspect() {
     android.util.DisplayMetrics dm = c.getResources().getDisplayMetrics();
-    int h =
-        (int)
-            (width
-                * Math.max(
-                    1.75f,
-                    (float) Math.max(dm.heightPixels, dm.widthPixels)
-                        / Math.min(dm.heightPixels, dm.widthPixels)));
+    return Math.max(
+        1.75f,
+        (float) Math.max(dm.heightPixels, dm.widthPixels)
+            / Math.min(dm.heightPixels, dm.widthPixels));
+  }
+
+  Bitmap render(int i, int width) {
+    int h = Math.round(width * aspect());
     Bitmap out = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888);
-    Canvas g = new Canvas(out);
+    Bitmap image = null;
+    try {
+      image = image(i);
+    } catch (IOException ignored) {
+    }
+    try {
+      draw(new Canvas(out), width, h, i, image, placement());
+    } finally {
+      if (image != null) image.recycle();
+    }
+    return out;
+  }
+
+  void draw(Canvas g, float width, float h, int i, Bitmap b, Placement layout) {
+    g.save();
     g.scale(width / 1000f, width / 1000f);
-    float H = 1000f * h / width, top = H * num("top", 28) / 100;
+    float H = 1000f * h / width, top = H * layout.top / 100;
     g.drawColor(num("dark", 0) == 1 ? Color.BLACK : Color.WHITE);
     Paint t = new Paint(3);
     t.setColor(0xffededed);
     g.drawRect(0, top, 1000, H, t);
     String[] a = word(i);
-    Bitmap b = null;
-    try {
-      b = image(i);
-    } catch (IOException ignored) {
-    }
+
     if (b != null) {
       boolean framed = art(i).matches("study-[12]-0[.]png");
       float scale =
@@ -203,13 +222,12 @@ class Book {
       g.drawBitmap(
           b, null, new RectF(x, top, x + b.getWidth() * scale, top + b.getHeight() * scale), t);
       g.restore();
-      b.recycle();
     } else {
       t.setColor(0xffdcdcdc);
       for (int k = 1; k < 36; k++) g.drawLine(0, top + 50 * k, 1000, top + 50 * k, t);
       t.setColor(0xff181818);
       t.setTextAlign(Paint.Align.CENTER);
-      float gap = .59f * H - top;
+      float gap = Math.min(.59f, (1762 + layout.shift - Caption.height(a) - 120) / 2100f) * H - top;
       line(g, t, a[0], 500, top + gap * .78f, gap * .77f, 800);
       t.setTextAlign(Paint.Align.LEFT);
     }
@@ -254,9 +272,9 @@ class Book {
         a,
         kana(i),
         num("caption", 1) == 1,
-        num("shift", 0));
+        layout.shift);
     g.restore();
-    return out;
+    g.restore();
   }
 
   static synchronized void apply(Book book, int i) throws IOException {

@@ -1,6 +1,10 @@
-# 一瞥 · Android 本地测试版 0.4
+# 一瞥 · Android 本地测试版 0.5
 
 Android 9 起，建议先用三星 S23 系列测试。Glance.apk 为本地测试签名，未上架。无需账号。安装本身不会改壁纸，手动设置或启动轮换会覆盖原锁屏图，关闭轮换保留最后一张。请先保留原图。
+
+## 0.5 拖动布局
+
+壁纸页上下拖动学习文字，拖动时钟留白与插画之间的短横线调整顶部高度。轻点放大后也能上下拖动，再点返回。横滑小预览换图，文字与分界线以外的区域上下滑动仍可滚动页面。拖动完成后自动保存，布局对全部词生效。点「仅设这一张」或等待下一次轮换，才会更新系统锁屏。拖动提示线不会写入壁纸。可点「恢复默认布局」重置文字、留白高度、底色和版式。
 
 ## 0.4 界面更新
 
@@ -8,7 +12,7 @@ Android 9 起，建议先用三星 S23 系列测试。Glance.apk 为本地测试
 
 ## 0.3 更新
 
-壁纸页可选择渐隐页脚或双栏便签，默认双栏。文字每次移动屏高的 2%，最多上移 12%，长词或长句自动增加行数。点按图片可全屏预览，再点退出。设置对所有词生效，单次设置或下次自动更换时写入锁屏。旧版中手动指定过栞的雨图，可在对应编辑页恢复内置插图。
+壁纸页可选择渐隐页脚或双栏便签，默认双栏。文字每次移动屏高的 2%，0.3 版最多上移 12%，0.5 版按时钟留白动态限制，长词或长句自动增加行数。点按图片可全屏预览，再点退出。设置对所有词生效，单次设置或下次自动更换时写入锁屏。旧版中手动指定过栞的雨图，可在对应编辑页恢复内置插图。
 
 今日新词和复习在同一天、同一学习范围可续答，专项练习不保存轮次。错题本按当前范围显示，连续答对两次移除。练习页可看近七天的答题量、正确率与打卡记录，统计自 0.3 开始。备份包含每日统计和错题状态，不包含未完成的轮次。导入备份会清空续答位置。
 
@@ -35,7 +39,7 @@ PowerShell 7 运行 ./build.ps1。依赖位于未跟踪的 .tools 下，使用 A
 在已安装 JDK 17 的终端运行以下检查。
 
 ```
-javac -encoding UTF-8 -d out/tests src/Club.java src/Learning.java src/Round.java src/Caption.java tests/Check.java tests/Preview.java
+javac -encoding UTF-8 -d out/tests src/Club.java src/Learning.java src/Round.java src/Caption.java src/Placement.java tests/Check.java tests/Preview.java
 java -ea -cp out/tests ink.glance.study.Check
 java -ea -cp out/tests ink.glance.study.Preview
 ```

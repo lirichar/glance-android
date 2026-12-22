@@ -22,15 +22,19 @@ final class Caption {
 
   static final int INK = 0xff111316, GRAY = 0xff464950;
 
+  static int height(String[] a) {
+    if (a[3].length() <= 2
+        && a[4].length() <= 3
+        && a[7].length() <= 13
+        && a[8].length() + a[6].length() <= 13) return 250;
+    return 178 + 51 * ((a[7].length() > 18 ? 2 : 1) + (a[8].length() > 20 ? 2 : 1));
+  }
+
   static void paint(Surface s, String[] a, String katakana, boolean card, int shift) {
     int y = 1512 + shift;
     String sounds = a[4] + "   /   " + katakana + "    " + a[5];
-    if (a[3].length() > 2
-        || a[4].length() > 3
-        || a[7].length() > 13
-        || a[8].length() + a[6].length() > 13) {
-      int rows = (a[7].length() > 18 ? 2 : 1) + (a[8].length() > 20 ? 2 : 1);
-      int h = 178 + rows * 51;
+    int h = height(a);
+    if (h != 250) {
       y = 1762 + shift - h;
       if (card) s.panel(43, y, 914, h);
       else s.fade(y - 126, y + 50);

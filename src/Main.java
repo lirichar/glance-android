@@ -184,11 +184,14 @@ public class Main extends Activity {
   }
 
   void reset(String section) {
+    if (onWall) wallOffset = scroll.getScrollY();
+    previewView = null;
+    artTicket++;
     primary = false;
     onWall = false;
     epoch++;
     page.removeAllViews();
-    scroll.scrollTo(0, 0);
+    if (!section.startsWith("CANVAS")) scroll.scrollTo(0, 0);
     nav.removeAllViews();
     String[] names = {"今日", "练习", "壁纸", "词库", "我的"};
     for (int j = 0; j < 5; j++) {
@@ -212,6 +215,7 @@ public class Main extends Activity {
     mast.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
     TextView marker = label(section, 11, MUTE);
     marker.setTypeface(Typeface.MONOSPACE);
+    modeMarker = marker;
     mast.addView(marker);
     add(mast);
     space(4);
@@ -261,6 +265,7 @@ public class Main extends Activity {
             v.setPadding(in.left, in.top, in.right, in.bottom);
             return w;
           });
+    wallOffset = state == null ? 0 : state.getInt("wallOffset", 0);
     scroll = new ScrollView(this);
     page = box(false);
     page.setPadding(dp(21), dp(18), dp(21), dp(26));
@@ -284,7 +289,17 @@ public class Main extends Activity {
     current = b.num("last", 0);
     if (!b.range("scope").contains(current)) current = b.range("scope").get(0);
     Reminder.schedule(this);
-    go(0);
+    if (state != null && state.getBoolean("wall")) {
+      current = state.getInt("word", current);
+      go(2);
+    } else go(0);
+  }
+
+  protected void onSaveInstanceState(Bundle state) {
+    super.onSaveInstanceState(state);
+    state.putInt("wallOffset", onWall ? scroll.getScrollY() : wallOffset);
+    state.putBoolean("wall", onWall);
+    state.putInt("word", current);
   }
 
   protected void onDestroy() {
@@ -343,7 +358,7 @@ public class Main extends Activity {
     page.addView(v, -1, 1);
   }
 
-  void heading(String name, String note, Runnable r) {
+  TextView heading(String name, String note, Runnable r) {
     LinearLayout row = box(true);
     row.setGravity(Gravity.CENTER_VERTICAL);
     add(row);
@@ -357,6 +372,7 @@ public class Main extends Activity {
       row.setMinimumHeight(dp(48));
     }
     row.addView(info);
+    return title;
   }
 
   void entry(int symbol, String title, String value, Runnable r) {
@@ -944,73 +960,70 @@ public class Main extends Activity {
           });
   }
 
+  WallPreview previewView;
+  TextView wallTitle, layoutInfo, clockInfo;
+  LinearLayout styles;
+  int wallOffset;
+  volatile int artTicket;
+  TextView modeMarker, activeRange, errorNote, stopButton, cancelBatch;
+
+  void reloadArt() {
+    int ticket = ++artTicket, i = current;
+    WallPreview view = previewView;
+    view.ready = false;
+    view.invalidate();
+    work(
+        io,
+        () -> {
+          if (ticket != artTicket) return;
+          Bitmap pic = null;
+          try {
+            pic = b.image(i);
+          } catch (IOException ignored) {
+          }
+          Bitmap result = pic;
+          ui(
+              () -> {
+                if (view == previewView && ticket == artTicket) view.show(i, result);
+                else if (result != null) result.recycle();
+              });
+        });
+  }
+
+  void refreshLayout() {
+    if (previewView != null) previewView.invalidate();
+    if (!onWall) return;
+    Placement p = b.placement();
+    layoutInfo.setText("上下拖动文字或留白边界 · 横滑换图 · 轻点放大");
+    clockInfo.setText(
+        "顶部纯色 " + p.top + "%   ·   文字底边 " + Math.round((1762 + p.shift) / 21f) + "%   ·   自动保存");
+  }
+
   void preview() {
-    int ticket = epoch, i = current;
-    ImageView img = new ImageView(this);
-    img.setBackground(paper(WHITE, 0xffdddddd));
-    img.setContentDescription("点按查看完整壁纸");
+    WallPreview img =
+        previewView = new WallPreview(this, false, this::refreshLayout, onWall ? this::next : null);
     img.setOnClickListener(
         v -> {
           Dialog dialog =
               new Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
-          ImageView full = new ImageView(this);
-          full.setBackgroundColor(INK);
-          full.setImageDrawable(img.getDrawable());
+          WallPreview full = new WallPreview(this, true, this::refreshLayout, null);
+          full.show(img.index, img.art);
           full.setOnClickListener(x -> dialog.dismiss());
           dialog.setContentView(full);
           dialog.show();
           dialog.getWindow().setLayout(-1, -1);
           dialog.getWindow().getDecorView().setSystemUiVisibility(5894);
-          work(
-              io,
-              () -> {
-                Bitmap pic = b.render(i, 1080);
-                ui(
-                    () -> {
-                      if (dialog.isShowing()) full.setImageBitmap(pic);
-                      else pic.recycle();
-                    });
-              });
         });
-    if (onWall)
-      img.setOnTouchListener(
-          new View.OnTouchListener() {
-            float x, y;
-            boolean moving;
-
-            public boolean onTouch(View v, MotionEvent e) {
-              float dx = e.getX() - x, dy = e.getY() - y;
-              switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                  x = e.getX();
-                  y = e.getY();
-                  moving = false;
-                  return true;
-                case MotionEvent.ACTION_MOVE:
-                  if (Math.abs(dx) > dp(12) && Math.abs(dx) > Math.abs(dy) * 1.4f) {
-                    moving = true;
-                    v.getParent().requestDisallowInterceptTouchEvent(true);
-                  }
-                  return true;
-                case MotionEvent.ACTION_UP:
-                  if (moving && Math.abs(dx) > dp(38)) next(dx < 0 ? 1 : -1);
-                  else if (!moving && Math.abs(dy) < dp(10)) v.performClick();
-                  return true;
-                default:
-                  return true;
-              }
-            }
-          });
-    img.setPadding(2, 2, 2, 2);
-    img.setClipToOutline(true);
     int height =
         Math.min(dp(502), Math.round(getResources().getDisplayMetrics().heightPixels * .54f));
     int width =
-        Math.min(
-            getResources().getDisplayMetrics().widthPixels - dp(150), Math.round(height * .47f));
-    width = Math.max(dp(115), width);
+        Math.max(
+            dp(115),
+            Math.min(
+                getResources().getDisplayMetrics().widthPixels - dp(150),
+                Math.round(height / b.aspect())));
     LinearLayout.LayoutParams lp =
-        new LinearLayout.LayoutParams(width, Math.min(height, Math.round(width * 2.15f)));
+        new LinearLayout.LayoutParams(width, Math.round(width * b.aspect()));
     lp.gravity = 17;
     if (onWall) {
       LinearLayout stage = box(true);
@@ -1027,23 +1040,35 @@ public class Main extends Activity {
         cell(stage, arrow);
       }
     } else page.addView(img, lp);
-    work(
-        io,
-        () -> {
-          Bitmap pic = b.render(i, 540);
-          ui(
-              () -> {
-                if (ticket == epoch) img.setImageBitmap(pic);
-                else pic.recycle();
-              });
-        });
+    reloadArt();
+  }
+
+  String wordTitle() {
+    return b.id(current) + "   " + b.word(current)[3] + "   /   " + b.word(current)[5];
   }
 
   void next(int delta) {
     List<Integer> list = b.range("scope");
     int p = list.indexOf(current);
-    current = list.get(Math.floorMod(p + delta, list.size()));
-    wall();
+    current = list.get(p < 0 ? 0 : Math.floorMod(p + delta, list.size()));
+    wallTitle.setText(wordTitle());
+    reloadArt();
+  }
+
+  void selectStyle(int style) {
+    b.put("caption", style);
+    for (int j = 0; j < 2; j++) {
+      TextView v = (TextView) styles.getChildAt(j);
+      v.setTextColor(j == style ? WHITE : INK);
+      v.setBackground(paper(j == style ? INK : WHITE, j == style ? INK : 0xffdedede));
+      v.setSelected(j == style);
+    }
+    refreshLayout();
+  }
+
+  void movePart(int part, int delta) {
+    b.savePlacement(b.placement().drag(part, delta));
+    refreshLayout();
   }
 
   String modeName() {
@@ -1055,10 +1080,7 @@ public class Main extends Activity {
     reset("CANVAS    /    " + modeName());
     primary = true;
     onWall = true;
-    heading(
-        b.id(current) + "   " + b.word(current)[3] + "   /   " + b.word(current)[5],
-        "范围 " + b.range("scope").size() + " 张",
-        () -> go(3));
+    wallTitle = heading(wordTitle(), "范围 " + b.range("scope").size() + " 张", () -> go(3));
     preview();
     space(10);
     LinearLayout apply = box(true);
@@ -1083,67 +1105,63 @@ public class Main extends Activity {
     cell(apply, action("轮换所选范围", true, this::rotation));
     space(8);
     int style = b.num("caption", 1);
-    LinearLayout styles = box(true);
+    styles = box(true);
     add(styles);
     for (int j = 0; j < 2; j++) {
       int choice = j;
-      cell(
-          styles,
-          action(
-              j == 0 ? "A   渐隐页脚" : "B   双栏便签",
-              style == j,
-              () -> {
-                b.put("caption", choice);
-                wall();
-              }));
+      cell(styles, action(j == 0 ? "A   渐隐页脚" : "B   双栏便签", style == j, () -> selectStyle(choice)));
     }
-    int shift = b.num("shift", 0);
-    hint(
-        "滑动换图 · 点按放大   /   "
-            + (shift == 0 ? "底部安全线" : "上移 " + (-shift / 21) + "%")
-            + "    /    自动保存");
-    pair(
-        "↑  上移",
+    layoutInfo = label("", 13, MUTE);
+    add(layoutInfo);
+    pair("↑  上移", () -> movePart(Placement.TEXT, -42), "↓  下移", () -> movePart(Placement.TEXT, 42));
+    btn(
+        "恢复默认布局",
         () -> {
-          b.put("shift", Math.max(-252, shift - 42));
-          wall();
-        },
-        "↓  下移",
-        () -> {
-          b.put("shift", Math.min(0, shift + 42));
-          wall();
+          b.savePlacement(new Placement(28, 0));
+          b.put("dark", 0);
+          selectStyle(1);
         });
     entry(4, "学习伙伴", b.role(), this::companions);
     progress = label(b.get("batch", ""), 13, MUTE);
     add(progress);
-    if (busy) btn("停止后续生成", () -> stop = true);
+    cancelBatch = action("停止后续生成", false, () -> stop = true);
+    add(cancelBatch);
+    cancelBatch.setVisibility(busy ? View.VISIBLE : View.GONE);
 
     pair("编辑这一张", this::edit, "批量生成", () -> generate(b.range("scope")));
     btn("调整学习范围", () -> go(3));
     btn("导出当前成品", () -> export(true));
-    if (b.num("mode", 0) != 0) btn("关闭轮换", () -> rotate(0));
-    hint(b.get("error", ""));
+    stopButton = action("关闭轮换", false, () -> rotate(0));
+    add(stopButton);
+    stopButton.setVisibility(b.num("mode", 0) == 0 ? View.GONE : View.VISIBLE);
+    errorNote = label(b.get("error", ""), 13, MUTE);
+    add(errorNote);
     rule();
     title("时钟留白");
-    hint("顶部纯色区域 " + b.num("top", 28) + "%   ·   下方预留 16% 给指纹与快捷键");
-    pair("－  3%", () -> top(-3), "＋  3%", () -> top(3));
+    clockInfo = label("", 13, MUTE);
+    add(clockInfo);
+    refreshLayout();
+    pair(
+        "－  3%",
+        () -> movePart(Placement.CLOCK, -63), "＋  3%", () -> movePart(Placement.CLOCK, 63));
     pair(
         "纯白",
         () -> {
           b.put("dark", 0);
-          wall();
+          refreshLayout();
         },
         "纯黑",
         () -> {
           b.put("dark", 1);
-          wall();
+          refreshLayout();
         });
-    hint("当前轮换范围    " + b.get("active", "尚未应用"));
-  }
-
-  void top(int d) {
-    b.put("top", Math.min(43, Math.max(16, b.num("top", 28) + d)));
-    wall();
+    activeRange = label("当前轮换范围    " + b.get("active", "尚未应用"), 13, MUTE);
+    add(activeRange);
+    int ticket = epoch, offset = wallOffset;
+    scroll.post(
+        () -> {
+          if (ticket == epoch) scroll.scrollTo(0, offset);
+        });
   }
 
   void permission() {
@@ -1175,7 +1193,12 @@ public class Main extends Activity {
         toast("系统未允许启动轮换");
       }
     }
-    wall();
+    if (onWall) {
+      modeMarker.setText("CANVAS    /    " + modeName());
+      activeRange.setText("当前轮换范围    " + b.get("active", "尚未应用"));
+      stopButton.setVisibility(b.num("mode", 0) == 0 ? View.GONE : View.VISIBLE);
+      errorNote.setText(b.get("error", ""));
+    }
   }
 
   void edit() {
@@ -1384,7 +1407,10 @@ public class Main extends Activity {
                     busy = true;
                     stop = false;
                     b.set("batch", "准备生成…");
-                    go(2);
+                    if (onWall) {
+                      progress.setText("准备生成…");
+                      cancelBatch.setVisibility(View.VISIBLE);
+                    } else go(2);
                     network.execute(
                         () -> {
                           int ok = 0, failed = 0;
@@ -1432,7 +1458,11 @@ public class Main extends Activity {
                           ui(
                               () -> {
                                 toast(b.get("batch", ""));
-                                if (onWall) wall();
+                                if (onWall) {
+                                  progress.setText(b.get("batch", ""));
+                                  cancelBatch.setVisibility(View.GONE);
+                                  reloadArt();
+                                }
                               });
                         });
                   });

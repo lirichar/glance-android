@@ -92,6 +92,25 @@ class Check {
         }
     }
     System.out.println("184 caption bounds checks OK.");
+    for (int top = 16; top <= 43; top++) {
+      Placement origin = new Placement(top, 0);
+      assert origin.drag(Placement.CLOCK, 9999).top == 43;
+      assert origin.drag(Placement.CLOCK, -9999).top == 16;
+      assert origin.drag(Placement.TEXT, 123).shift == 0;
+      assert origin.drag(Placement.TEXT, -84).shift == -84;
+      assert origin.drag(Placement.NONE, 99).top == top;
+      for (int dy = -1600; dy <= 100; dy += 10) {
+        Placement p = origin.drag(Placement.TEXT, dy);
+        assert p.shift <= 0 && Placement.BASE + p.shift - 382 - 126 > top * 21;
+        assert p.hit(top * 21, 250, 90) == Placement.CLOCK;
+        assert p.hit(1762 + p.shift - 125, 250, 90) == Placement.TEXT;
+        assert p.hit(1762 + p.shift - 300, 382, 90) == Placement.TEXT;
+        assert p.hit(1980, 250, 90) == Placement.NONE;
+        Placement q = p.drag(Placement.CLOCK, 567);
+        assert Placement.BASE + q.shift - 382 - 126 > q.top * 21;
+      }
+    }
+    System.out.println("4788 drag, hit region and clock boundary cases OK.");
     assert Learning.update(95, true) == 100;
     assert Learning.update(20, false) == 0;
     assert Learning.update(60, false) == 30;
