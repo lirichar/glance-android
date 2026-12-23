@@ -207,7 +207,14 @@ public class Main extends Activity {
       item.setCompoundDrawablePadding(dp(4));
       item.setSelected(active);
       if (active) item.setTypeface(Typeface.DEFAULT_BOLD);
-      item.setOnClickListener(v -> go(i));
+      item.setOnClickListener(
+          v -> {
+            if (quiz) {
+              confirm("退出本组？已答题目的成绩会保留。", () -> go(i));
+              return;
+            }
+            go(i);
+          });
       cell(nav, item);
     }
     LinearLayout mast = box(true);
@@ -510,7 +517,7 @@ public class Main extends Activity {
     TextView sounds = label(a[1] + "    /    " + a[2], 18, INK);
     sounds.setCompoundDrawables(null, null, icon(6, INK, 18), null);
     sounds.setCompoundDrawablePadding(dp(12));
-    left.addView(sounds);
+    left.addView(sounds, new LinearLayout.LayoutParams(-2, -2));
     sheet.addView(left, -1, -1);
     sheet.setContentDescription(a[0] + "，点按听发音");
     sheet.setOnClickListener(v -> voice.play(current, 0));
@@ -546,14 +553,14 @@ public class Main extends Activity {
     feature(a);
     space(4);
     heading(
-        a[3] + "   " + a[4],
+        a[3].equals(a[4]) ? a[3] : a[3] + "   " + a[4],
         "换一词",
         () -> {
           List<Integer> list = b.range("scope");
           current = list.get((list.indexOf(current) + 1) % list.size());
           home();
         });
-    hint(b.kana(current) + "    /    " + a[5] + "    ·    " + a[6]);
+    hint(b.kana(current) + "    /    " + a[5] + (a[3].equals(a[6]) ? "" : "    ·    " + a[6]));
     text(a[7]);
     hint(a[8]);
     pair("▷  听单词", () -> voice.play(current, 4), "▷  听例句", () -> voice.play(current, 7));
@@ -633,11 +640,21 @@ public class Main extends Activity {
       TextView task =
           action(
               (old ? "02     复习旧词" : "01     假名新课") + "      " + msg,
-              !old && active,
+              active
+                  && (!old
+                      || (pending(false) == null && (done(false) || candidates(false).isEmpty()))),
               () -> start(old));
+      if (saved == null
+          && count == 0
+          && !(old && !done(old) && !candidates(true, true).isEmpty())) {
+        task.setEnabled(false);
+        task.setTextColor(MUTE);
+        task.setBackground(paper(0xfff6f6f6, 0xfff6f6f6));
+      }
       task.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
       task.setPadding(dp(16), dp(10), dp(13), dp(10));
-      task.setCompoundDrawables(null, null, icon(5, !old && active ? WHITE : INK, 18), null);
+      if (task.isEnabled())
+        task.setCompoundDrawables(null, null, icon(5, task.getCurrentTextColor(), 18), null);
       add(task);
       space(7);
     }
@@ -679,16 +696,10 @@ public class Main extends Activity {
     primary = true;
     int learned = 0;
     for (int i = 0; i < 46; i++) if (seen(i) > 0) learned++;
-    heading("五十音", "已学 " + learned + " / 46", this::history);
+    int count = b.num("attempts" + b.day(), 0);
+    heading("五十音", "今日 " + count + " 题 · 记录", this::history);
     meter(learned, 46);
-    entry(3, "假名手册", "字源 · 听音 · 描写", kanaPage::chart);
-    int count = b.num("attempts" + b.day(), 0), correct = b.num("hits" + b.day(), 0);
-    entry(
-        7,
-        "今日 " + count + " 题",
-        count == 0 ? "近七天" : Math.round(100f * correct / count) + "% 正确",
-        this::history);
-    space(12);
+    entry(3, "假名手册", "已学 " + learned + " / 46", kanaPage::chart);
     heading("每日任务", "调整范围", () -> go(3));
     String range = scopeKey();
     hint(
@@ -711,20 +722,23 @@ public class Main extends Activity {
       }
     }
     entry(8, "错题本", mistakes().size() + " 个待巩固", this::notebook);
-    space(18);
+    space(8);
     heading("专项练习", "每组最多 5 题", null);
-    String[] modes = {"看假名选读音", "听发音选词", "平片假名配对", "看词选中文", "", "听单音选假名", "看假名拼罗马音"};
-    for (int j : new int[] {5, 0, 2, 6, 1, 3}) {
-      int m = j;
-      entry(
-          new int[] {6, 9, 3, 1, 0, 6, 3}[j],
-          modes[j],
-          "",
-          () -> {
-            List<Integer> list = b.range("scope");
-            Collections.shuffle(list);
-            begin(list, m);
-          });
+    String[] modes = {"看假名选音", "听单词选词", "平片配对", "看词选义", "", "听音选假名", "拼罗马音"};
+    for (int[] group : new int[][] {{5, 0}, {2, 6}, {1, 3}}) {
+      LinearLayout row = box(true);
+      add(row);
+      for (int m : group)
+        cell(
+            row,
+            action(
+                modes[m],
+                false,
+                () -> {
+                  List<Integer> list = b.range("scope");
+                  Collections.shuffle(list);
+                  begin(list, m);
+                }));
     }
   }
 
@@ -772,17 +786,17 @@ public class Main extends Activity {
     String[] a = b.word(i);
     if (mode == -1) {
       reset("假名新课    " + (pos + 1) + " / " + pool.size());
-      meter(pos + 1, pool.size());
+      meter(pos, pool.size());
       kanaPage.card(i);
-      button("试着回忆   →", true, () -> ask(i));
       voice.play(i, 0);
       hairline();
-      title(a[3] + "   " + a[6]);
-      text(a[4] + "   " + b.kana(i) + "   " + a[5]);
+      heading(a[3].equals(a[6]) ? a[3] : a[3] + "  ·  " + a[6], a[5], null);
+      hint(a[4] + "    /    " + b.kana(i));
       text(a[7]);
       hint(a[8]);
-      gap();
       pair("▷  听单词", () -> voice.play(i, 4), "▷  听例句", () -> voice.play(i, 7));
+      space(10);
+      button("开始答题   →", true, () -> ask(i));
       return;
     }
     ask(i);
@@ -918,7 +932,12 @@ public class Main extends Activity {
     if (retry > 0) hint("已记入错题本   ·   还需答对 " + retry + " 次");
     rule();
     title(a[0] + "    " + a[1] + "    " + a[2]);
-    text(a[3] + "   " + a[4] + "   " + a[5] + "   " + a[6]);
+    text(
+        a[3]
+            + (a[3].equals(a[4]) ? "" : "   " + a[4])
+            + "   "
+            + a[5]
+            + (a[3].equals(a[6]) ? "" : "   ·   " + a[6]));
     text(a[7]);
     hint(a[8]);
     hint(
@@ -1223,7 +1242,8 @@ public class Main extends Activity {
 
   String modeName() {
     int m = b.num("mode", 0);
-    return m == 0 ? "已关闭" : m == 1 ? "每次亮屏" : m == 1440 ? "每天" : m + " 分钟";
+    if (m != 0 && !Rotation.running) return "轮换未运行";
+    return m == 0 ? "轮换关闭" : m == 1 ? "熄屏更换" : m == 1440 ? "每天" : m + " 分钟";
   }
 
   void wall() {
@@ -1252,7 +1272,11 @@ public class Main extends Activity {
                             ui(() -> toast("已设置锁屏"));
                           });
                     })));
-    cell(apply, action("轮换所选范围", true, this::rotation));
+    cell(apply, action("锁屏轮换", true, this::rotation));
+    activeRange = label(rotationStatus(), 13, MUTE);
+    add(activeRange);
+    activeRange.setVisibility(b.num("mode", 0) == 0 ? View.GONE : View.VISIBLE);
+    if (Build.VERSION.SDK_INT >= 29) entry(2, "三星相册轮换", "批量导出", () -> Gallery.choose(this));
     space(8);
     int style = b.placement(current).style;
     styles = box(true);
@@ -1318,8 +1342,7 @@ public class Main extends Activity {
           b.savePlacement(current, p.theme(p.style, 1));
           refreshLayout();
         });
-    activeRange = label("当前轮换范围    " + b.get("active", "尚未应用"), 13, MUTE);
-    add(activeRange);
+
     int ticket = epoch, offset = wallOffset;
     scroll.post(
         () -> {
@@ -1333,11 +1356,20 @@ public class Main extends Activity {
       requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 2);
   }
 
+  String rotationStatus() {
+    if (b.num("mode", 0) != 0 && !Rotation.running) return "轮换未运行，点「锁屏轮换」重新开启。";
+    return b.num("mode", 0) == 0
+        ? "自动轮换已关闭"
+        : "正在轮换    "
+            + b.get("active", "")
+            + (b.range("active").equals(b.range("scope")) ? "" : "\n范围已更改，请重新开启轮换以应用。");
+  }
+
   void rotation() {
     new AlertDialog.Builder(this)
-        .setTitle("更换锁屏 · 将覆盖当前壁纸")
+        .setTitle("自动轮换 · 仅在熄屏后更换")
         .setItems(
-            new String[] {"每次亮屏（熄屏时准备）", "每 15 分钟", "每小时", "每 6 小时", "每天", "关闭轮换"},
+            new String[] {"每次熄屏 · 快速亮屏跳过", "满 15 分钟", "满 1 小时", "满 6 小时", "满 24 小时", "关闭轮换"},
             (d, j) -> rotate(new int[] {1, 15, 60, 360, 1440, 0}[j]))
         .show();
   }
@@ -1350,7 +1382,17 @@ public class Main extends Activity {
       permission();
       b.set("active", b.get("scope", "あいうえお"));
       try {
+        b.set("error", "");
         startForegroundService(intent);
+        page.postDelayed(
+            () -> {
+              if (onWall && !isDestroyed()) {
+                modeMarker.setText("CANVAS    /    " + modeName());
+                activeRange.setText(rotationStatus());
+              }
+            },
+            800);
+        toast(m == 1 ? "已开启。下次熄屏后更换锁屏" : "已开启。到期后等屏幕熄灭再更换");
       } catch (Exception e) {
         b.put("mode", 0);
         toast("系统未允许启动轮换");
@@ -1358,7 +1400,8 @@ public class Main extends Activity {
     }
     if (onWall) {
       modeMarker.setText("CANVAS    /    " + modeName());
-      activeRange.setText("当前轮换范围    " + b.get("active", "尚未应用"));
+      activeRange.setText(rotationStatus());
+      activeRange.setVisibility(b.num("mode", 0) == 0 ? View.GONE : View.VISIBLE);
       stopButton.setVisibility(b.num("mode", 0) == 0 ? View.GONE : View.VISIBLE);
       errorNote.setText(b.get("error", ""));
     }
@@ -1369,7 +1412,7 @@ public class Main extends Activity {
     String k = b.id(i);
     String[] a = b.word(i);
     reset("EDIT    /    " + k);
-    title(a[3] + "    " + a[6]);
+    title(a[3].equals(a[6]) ? a[3] : a[3] + "   ·   " + a[6]);
     hint(a[4] + "   /   " + b.kana(i) + "    " + a[5]);
     preview();
     gap();

@@ -309,6 +309,26 @@ class Book {
     g.restore();
   }
 
+  byte[] prepare(int i) throws IOException {
+    Bitmap bitmap = render(i, 1080);
+    try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+      if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) throw new IOException("编码失败");
+      return out.toByteArray();
+    } finally {
+      bitmap.recycle();
+    }
+  }
+
+  String signature(int i) {
+    return layoutKey(i)
+        + "|"
+        + placement(i).encode()
+        + "|"
+        + Arrays.toString(word(i))
+        + "|"
+        + aspect();
+  }
+
   static synchronized void apply(Book book, int i) throws IOException {
     Bitmap b = book.render(i, 1080);
     try {

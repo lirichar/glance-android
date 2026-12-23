@@ -18,6 +18,10 @@ final class KanaPage {
   }
 
   void chart() {
+    chart(0);
+  }
+
+  void chart(int offset) {
     a.reset("KANA    /    46");
     a.heading("假名手册", "学习范围", () -> a.go(3));
     LinearLayout tabs = a.box(true);
@@ -31,7 +35,7 @@ final class KanaPage {
               script == v,
               () -> {
                 script = v;
-                chart();
+                chart(a.scroll.getScrollY());
               }));
     }
     a.hint("轻点查字源和描写，长按听音。黑底为已学。");
@@ -49,7 +53,10 @@ final class KanaPage {
             a.action(
                 script == 2 ? word[0] + " " + word[1] : word[script],
                 a.seen(i) > 0,
-                () -> detail(i));
+                () -> {
+                  chartY = a.scroll.getScrollY();
+                  detail(i);
+                });
         t.setTextSize(script == 2 ? 18 : 24);
         t.setPadding(0, a.dp(5), 0, a.dp(5));
         t.setOnLongClickListener(
@@ -61,15 +68,23 @@ final class KanaPage {
         a.cell(line, t);
       }
     }
+    int ticket = a.epoch;
+    if (offset > 0)
+      a.scroll.post(
+          () -> {
+            if (a.epoch == ticket) a.scroll.scrollTo(0, offset);
+          });
   }
+
+  int chartY;
 
   void detail(int i) {
     a.reset("KANA    /    " + (i + 1) + " of 46");
-    a.backPage = this::chart;
+    a.backPage = () -> chart(chartY);
     String[] w = b.word(i);
-    a.heading("假名手册", "返回音表", this::chart);
+    a.heading("假名手册", "返回音表", a.backPage);
     card(i);
-    a.heading(w[3] + "  ·  " + w[6], w[5], () -> a.voice.play(i, 4));
+    a.heading(w[3].equals(w[6]) ? w[3] : w[3] + "  ·  " + w[6], w[5], () -> a.voice.play(i, 4));
     a.text(w[4] + "    " + b.kana(i));
     a.text(w[7]);
     a.hint(w[8]);
