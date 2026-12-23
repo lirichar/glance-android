@@ -1,0 +1,7 @@
+Hiragana pronunciation recordings (k0.wav through k45.wav)
+Kaori sensei, Linkup Nippon
+https://linkupnippon.com/table-of-hiragana/
+Source recording: Gojuon.mp3 (spoken reading)
+The author permits use of the MP3 in language-learning apps in the comments on the source page.
+The recording was split into individual sounds, converted to 24 kHz mono PCM, faded at the edges and levelled.
+These recordings remain the work of their author. Other app audio has separate credits.

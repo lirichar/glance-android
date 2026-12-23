@@ -328,6 +328,7 @@ public class Main extends Activity {
 
   protected void onStop() {
     if (voice != null) voice.stop();
+    FixedAlbum.sync(this, false);
     super.onStop();
   }
 
@@ -952,6 +953,7 @@ public class Main extends Activity {
     checkpoint();
     if (pos == pool.size()) {
       quiz = false;
+      FixedAlbum.sync(this, false);
       if (mode < 0) {
         if (!done(mode == -2)) {
           b.put("sessions:" + b.role(), b.sessions(b.role()) + 1);
@@ -1276,7 +1278,14 @@ public class Main extends Activity {
     activeRange = label(rotationStatus(), 13, MUTE);
     add(activeRange);
     activeRange.setVisibility(b.num("mode", 0) == 0 ? View.GONE : View.VISIBLE);
-    if (Build.VERSION.SDK_INT >= 29) entry(2, "三星相册轮换", "批量导出", () -> Gallery.choose(this));
+    if (Build.VERSION.SDK_INT >= 29) {
+      entry(
+          2,
+          "三星相册轮换",
+          b.num("fixed", 0) == 1 ? "固定 15 张 · 同步中" : "固定 15 张 / 导出",
+          () -> FixedAlbum.menu(this));
+      if (!b.get("fixedError", "").isEmpty()) hint(b.get("fixedError", ""));
+    }
     space(8);
     int style = b.placement(current).style;
     styles = box(true);
@@ -1366,6 +1375,14 @@ public class Main extends Activity {
   }
 
   void rotation() {
+    if (b.num("fixed", 0) == 1) {
+      confirm("开启直接换图会暂停固定相册同步，已有照片保留。", this::chooseRotation);
+      return;
+    }
+    chooseRotation();
+  }
+
+  void chooseRotation() {
     new AlertDialog.Builder(this)
         .setTitle("自动轮换 · 仅在熄屏后更换")
         .setItems(
@@ -1384,6 +1401,10 @@ public class Main extends Activity {
       try {
         b.set("error", "");
         startForegroundService(intent);
+        if (b.num("fixed", 0) == 1) {
+          b.put("fixed", 0);
+          if (onWall) wall();
+        }
         page.postDelayed(
             () -> {
               if (onWall && !isDestroyed()) {
@@ -1907,7 +1928,32 @@ public class Main extends Activity {
     entry(3, "语言模型", b.get("chatmodel", "未设置"), () -> provider("chat"));
     space(20);
     heading("学习与数据", "", null);
-    entry(6, "日语发音", "内置离线 · 试听", () -> voice.play(0, 7));
+    entry(
+        6,
+        "日语发音",
+        "真人假名 · 试听",
+        () -> {
+          String[] items = {
+            "あ   a", "し   shi", "つ   tsu", "ふ   fu", "り   ri", "ん   n", "录音来源 · Linkup Nippon"
+          };
+          new AlertDialog.Builder(this)
+              .setTitle("五十音录音 · Kaori sensei")
+              .setItems(
+                  items,
+                  (d, j) -> {
+                    if (j < 6) voice.play(new int[] {0, 11, 17, 27, 39, 45}[j], 0);
+                    else
+                      try {
+                        startActivity(
+                            new Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://linkupnippon.com/table-of-hiragana/")));
+                      } catch (ActivityNotFoundException ex) {
+                        toast("linkupnippon.com/table-of-hiragana/");
+                      }
+                  })
+              .show();
+        });
     int min = b.num("alarm", -1);
     entry(
         11,

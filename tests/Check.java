@@ -178,6 +178,22 @@ class Check {
         assert p.shift == -9999;
       }
     System.out.println("Focal zoom, card and image isolation, persisted layouts and limits OK.");
+    int[] weights = {11, 1, 5, 6};
+    int[] empty = new int[15];
+    Arrays.fill(empty, -1);
+    List<Integer> range = Arrays.asList(0, 1, 2);
+    int[] plan = Slots.plan(range, weights, empty, 87);
+    assert plan.length == 15 && Arrays.equals(plan, Slots.plan(range, weights, plan, 87));
+    assert Arrays.stream(plan).filter(x -> x == 0).count() >= 9;
+    assert Arrays.stream(plan).noneMatch(x -> x == 3);
+    assert Arrays.stream(Slots.plan(Arrays.asList(2), weights, plan, 90)).allMatch(x -> x == 2);
+    int[] uniform = new int[46];
+    Arrays.fill(uniform, 1);
+    List<Integer> large = new ArrayList<>();
+    for (int j = 0; j < 46; j++) large.add(j);
+    for (int day = 0; day < 100; day++)
+      assert Arrays.stream(Slots.plan(large, uniform, empty, day)).distinct().count() == 15;
+    System.out.println("15-slot stable weighting, exclusions and range changes OK.");
     assert Learning.update(95, true) == 100;
     assert Learning.update(20, false) == 0;
     assert Learning.update(60, false) == 30;

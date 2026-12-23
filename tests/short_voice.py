@@ -9,15 +9,13 @@ out=Path('assets/ja')
 out.mkdir(exist_ok=True)
 for i,line in enumerate(Path("assets/course.txt").read_text(encoding='utf8').splitlines()):
     a=line.split()
-    for key,word in [('k',chr(ord(a[0])+96)),('w',a[3])]:
-        if i==44 and key=='k':word='オ'
-        if i==45 and key=='k':word='ンー'
+    for key,word in [('w',a[3])]:
         if i==42 and key=='w':word='ローソク'
         if i==40 and key=='w':word='ルス'
         if i==33 and key=='w':word='メガネ'
         if i==44 and key=='w':word='本を読む'
         kw={'use_sudachi_kanji_yomi':False}
-        sound,sr=jt.tts(word,speed=.63 if key=='k' else .86,**kw)
+        sound,sr=jt.tts(word,speed=.86,**kw)
         print(key+str(i),word,jt.g2p(word,kana=True,**kw))
         sound=resample_poly(sound,24000,sr)
         peak=np.max(abs(sound))
