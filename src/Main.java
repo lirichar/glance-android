@@ -1446,12 +1446,23 @@ public class Main extends Activity {
       requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 2);
   }
 
+  protected void onResume() {
+    super.onResume();
+    if (onWall && activeRange != null) {
+      activeRange.setText(rotationStatus());
+      modeMarker.setText("CANVAS    /    " + modeName());
+      errorNote.setText(b.get("error", ""));
+    }
+  }
+
   String rotationStatus() {
     if (b.num("mode", 0) != 0 && !Rotation.running) return "轮换未运行，点「锁屏轮换」重新开启。";
     return b.num("mode", 0) == 0
         ? "自动轮换已关闭"
         : "正在轮换    "
             + b.get("active", "")
+            + (b.range("active").size() == 1 ? "\n仅选了 1 张，扩大范围后重新开启轮换。" : "")
+            + (b.get("rotationResult", "").isEmpty() ? "" : "\n" + b.get("rotationResult", ""))
             + (b.range("active").equals(b.range("scope")) ? "" : "\n范围已更改，请重新开启轮换以应用。");
   }
 
@@ -1467,7 +1478,7 @@ public class Main extends Activity {
     new AlertDialog.Builder(this)
         .setTitle("自动轮换 · 仅在熄屏后更换")
         .setItems(
-            new String[] {"每次熄屏 · 快速亮屏跳过", "满 15 分钟", "满 1 小时", "满 6 小时", "满 24 小时", "关闭轮换"},
+            new String[] {"每次熄屏 · 确认后立即提交", "满 15 分钟", "满 1 小时", "满 6 小时", "满 24 小时", "关闭轮换"},
             (d, j) -> rotate(new int[] {1, 15, 60, 360, 1440, 0}[j]))
         .show();
   }
@@ -1481,6 +1492,7 @@ public class Main extends Activity {
       b.set("active", b.get("scope", "あいうえお"));
       try {
         b.set("error", "");
+        b.set("rotationResult", "");
         startForegroundService(intent);
         if (b.num("fixed", 0) == 1) {
           b.put("fixed", 0);

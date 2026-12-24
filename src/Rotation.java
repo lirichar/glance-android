@@ -29,7 +29,8 @@ public class Rotation extends Service {
         public void onReceive(Context c, Intent i) {
           if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
             generation++;
-            refresh();
+            main.removeCallbacks(warm);
+            worker.execute(Rotation.this::prepare);
           } else if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) request();
         }
       };
@@ -54,10 +55,10 @@ public class Rotation extends Service {
   }
 
   void prepare() {
-    if (mode == 0 || !power.isInteractive()) return;
+    if (mode == 0) return;
     try {
       if (next >= 0
-          && next != book.num("last", -1)
+          && (next != book.num("last", -1)||book.range("active").size()==1)
           && prepared != null
           && signature.equals(book.signature(next))
           && book.range("active").contains(next)) return;
@@ -75,49 +76,79 @@ public class Rotation extends Service {
         new ByteArrayInputStream(data), null, false, WallpaperManager.FLAG_LOCK);
   }
 
+  boolean dark() {
+    Display d = getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+    if (d == null || power.isInteractive()) return false;
+    int state = d.getState();
+    return state == Display.STATE_OFF
+        || state == Display.STATE_DOZE
+        || state == Display.STATE_DOZE_SUSPEND;
+  }
+
+  boolean valid(int ticket) {
+    return generation == ticket && mode != 0 && mode == book.num("mode", 0) && (mode == 1 || due);
+  }
+
+  void report(String msg) {
+    book.set(
+        "rotationResult",
+        java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
+            + "  "
+            + msg);
+  }
+
   void request() {
     if (mode == 0 || (mode != 1 && !due)) return;
     int ticket = ++generation;
+    long start = SystemClock.elapsedRealtime();
     PowerManager.WakeLock lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Glance:lock");
     lock.setReferenceCounted(false);
     lock.acquire(6500);
-    long start = SystemClock.elapsedRealtime();
-    worker.schedule(
+    worker.execute(
         () -> {
           try {
-            if (ticket != generation
-                || prepared == null
-                || SystemClock.elapsedRealtime() - start > 1300) return;
+            if (!valid(ticket)) {
+              report("已亮屏或设置已更改，跳过");
+              return;
+            }
+            // Repair a missing or stale frame, even if the last wake was very brief.
+            prepare();
+            if (prepared == null) {
+              report("图片尚未就绪");
+              return;
+            }
+            // Some devices send SCREEN_OFF before the fade to black completes.
+            for (int attempt = 0; attempt < 65 && valid(ticket) && !dark(); attempt++) {
+              Thread.sleep(attempt < 10 ? 16 : 40);
+            }
             synchronized (Book.class) {
-              if (!signature.equals(book.signature(next)) || !book.range("active").contains(next))
-                return;
               WallpaperManager manager = WallpaperManager.getInstance(this);
-              Display d =
-                  getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
-              if (d == null) return;
-              int state = d.getState();
-              if (state != Display.STATE_OFF
-                  && state != Display.STATE_DOZE
-                  && state != Display.STATE_DOZE_SUSPEND) return;
-              if (mode == 0
-                  || mode != book.num("mode", 0)
-                  || ticket != generation
-                  || SystemClock.elapsedRealtime() - start > 1300
-                  || power.isInteractive()) return;
+              if (!valid(ticket) || !dark()) {
+                report("未确认熄屏或已亮起，跳过");
+                return;
+              }
+              if (!signature.equals(book.signature(next)) || !book.range("active").contains(next)) {
+                report("布局已变化，等待下次熄屏");
+                return;
+              }
+              long latency = SystemClock.elapsedRealtime() - start;
+              if (!valid(ticket) || !dark()) return;
               if (submit(manager, prepared) == 0) throw new IOException();
               prepared = null;
               due = false;
               book.put("last", next);
               book.set("error", "");
+              report(book.id(next) + " · 熄屏信号后 " + latency + " ms 提交，系统已接收");
             }
+            // Refill immediately, without waiting for the next SCREEN_ON.
+            prepare();
           } catch (Exception e) {
             book.set("error", "系统更换失败，请检查壁纸权限或设备策略");
+            report("更换失败");
           } finally {
             if (lock.isHeld()) lock.release();
           }
-        },
-        350,
-        TimeUnit.MILLISECONDS);
+        });
   }
 
   public IBinder onBind(Intent i) {
@@ -136,8 +167,7 @@ public class Rotation extends Service {
       return START_NOT_STICKY;
     }
     startForeground(
-        1,
-        Reminder.note(this, "rotation", "锁屏轮换", mode == 1 ? "熄屏后更换 · 快速亮屏跳过" : "定时到期后仅在熄屏时更换", 2));
+        1, Reminder.note(this, "rotation", "锁屏轮换", mode == 1 ? "确认熄屏即更换" : "定时到期后仅在熄屏时更换", 2));
     if (!registered) {
       IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
       filter.addAction(Intent.ACTION_SCREEN_ON);

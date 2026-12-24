@@ -19,12 +19,14 @@ import org.robolectric.annotation.*;
 public class RotationTest {
   public static class Probe extends Rotation {
     volatile int writes;
+    final java.util.concurrent.Semaphore submitted = new java.util.concurrent.Semaphore(0);
 
     @Override
     int submit(WallpaperManager m, byte[] data) {
       assertFalse(power.isInteractive());
       assertTrue(data.length > 5000);
       writes++;
+      submitted.release();
       return 1;
     }
   }
@@ -44,6 +46,28 @@ public class RotationTest {
   }
 
   @Test
+  public void quickLock() throws Exception {
+    var ctrl = Robolectric.buildService(Probe.class).create();
+    try {
+      service = ctrl.get();
+      new Book(service).put("mode", 1);
+      service.onStartCommand(new Intent(), 0, 1);
+      service.worker.submit(() -> {}).get();
+      display(false);
+      assertTrue("short lock", service.submitted.tryAcquire(150, TimeUnit.MILLISECONDS));
+      int first = service.next;
+      service.worker.submit(() -> {}).get();
+      assertNotNull(service.prepared);
+      assertNotEquals(first, service.next);
+      display(true);
+      display(false);
+      assertTrue("second short lock", service.submitted.tryAcquire(150, TimeUnit.MILLISECONDS));
+    } finally {
+      ctrl.destroy();
+    }
+  }
+
+  @Test
   public void screenTransitions() throws Exception {
     var ctrl = Robolectric.buildService(Probe.class).create();
     try {
@@ -54,36 +78,40 @@ public class RotationTest {
       service.worker.submit(() -> {}).get();
       assertNotNull(service.prepared);
       assertEquals(0, service.writes);
-      display(false);
+      // Broadcast arrives while the panel is still on. A wake cancels the pending write.
+      service.receiver.onReceive(service, new Intent(Intent.ACTION_SCREEN_OFF));
       display(true);
       settle();
       assertEquals(0, service.writes);
-      display(false);
+      // Late display transition used to miss the only check, at 350 ms.
+      Shadows.shadowOf(service.power).setIsInteractive(false);
+      service.receiver.onReceive(service, new Intent(Intent.ACTION_SCREEN_OFF));
+      Thread.sleep(420);
+      assertEquals(0, service.writes);
+      Shadows.shadowOf(service.getSystemService(DisplayManager.class).getDisplay(0))
+          .setState(Display.STATE_DOZE);
+      assertTrue(service.submitted.tryAcquire(1, TimeUnit.SECONDS));
+      display(true);
+      service.worker.submit(() -> {}).get();
       b.savePlacement(service.next, new Placement(30, 0));
-      settle();
-      assertEquals(0, service.writes);
-      display(true);
-      service.worker.submit(service::prepare).get();
       display(false);
       settle();
-      assertEquals(1, service.writes);
+      assertEquals(2, service.writes);
       display(true);
-      service.worker.submit(service::prepare).get();
-      display(false);
+      service.receiver.onReceive(service, new Intent(Intent.ACTION_SCREEN_OFF));
       b.put("mode", 0);
       settle();
-      assertEquals(1, service.writes);
-      display(true);
+      assertEquals(2, service.writes);
       b.put("mode", 15);
       service.onStartCommand(new Intent(), 0, 2);
       service.worker.submit(() -> {}).get();
       display(false);
       settle();
-      assertEquals(1, service.writes);
+      assertEquals(2, service.writes);
       service.due = true;
       service.request();
       settle();
-      assertEquals(2, service.writes);
+      assertEquals(3, service.writes);
     } finally {
       ctrl.destroy();
     }
