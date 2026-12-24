@@ -53,12 +53,17 @@ public class RotationTest {
       new Book(service).put("mode", 1);
       service.onStartCommand(new Intent(), 0, 1);
       service.worker.submit(() -> {}).get();
-      display(false);
-      assertTrue("short lock", service.submitted.tryAcquire(150, TimeUnit.MILLISECONDS));
       int first = service.next;
+      Shadows.shadowOf(service.power).setIsInteractive(false);
+      Shadows.shadowOf(service.getSystemService(DisplayManager.class).getDisplay(0))
+          .setState(Display.STATE_OFF);
+      service.displayListener.onDisplayChanged(0);
+      assertTrue("short lock", service.submitted.tryAcquire(150, TimeUnit.MILLISECONDS));
+      display(false);
       service.worker.submit(() -> {}).get();
       assertNotNull(service.prepared);
       assertNotEquals(first, service.next);
+      assertEquals(1, service.writes);
       display(true);
       display(false);
       assertTrue("second short lock", service.submitted.tryAcquire(150, TimeUnit.MILLISECONDS));

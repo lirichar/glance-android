@@ -24,11 +24,25 @@ public class Rotation extends Service {
   int next = -1;
   volatile boolean due;
 
+  // Main thread only. OFF, AOD and the later broadcast share one rotation.
+  boolean requested;
+  final DisplayManager.DisplayListener displayListener =
+      new DisplayManager.DisplayListener() {
+        public void onDisplayAdded(int id) {}
+
+        public void onDisplayRemoved(int id) {}
+
+        public void onDisplayChanged(int id) {
+          if (id == Display.DEFAULT_DISPLAY && !requested && mode != 0 && dark()) request();
+        }
+      };
+
   final BroadcastReceiver receiver =
       new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
           if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
             generation++;
+            requested = false;
             main.removeCallbacks(warm);
             worker.execute(Rotation.this::prepare);
           } else if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) request();
@@ -58,7 +72,7 @@ public class Rotation extends Service {
     if (mode == 0) return;
     try {
       if (next >= 0
-          && (next != book.num("last", -1)||book.range("active").size()==1)
+          && (next != book.num("last", -1) || book.range("active").size() == 1)
           && prepared != null
           && signature.equals(book.signature(next))
           && book.range("active").contains(next)) return;
@@ -98,7 +112,9 @@ public class Rotation extends Service {
   }
 
   void request() {
-    if (mode == 0 || (mode != 1 && !due)) return;
+    if (requested || mode == 0 || (mode != 1 && !due)) return;
+    requested = true;
+    android.util.Log.d("GlanceRotation", "off signal");
     int ticket = ++generation;
     long start = SystemClock.elapsedRealtime();
     PowerManager.WakeLock lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Glance:lock");
@@ -133,6 +149,7 @@ public class Rotation extends Service {
               }
               long latency = SystemClock.elapsedRealtime() - start;
               if (!valid(ticket) || !dark()) return;
+              android.util.Log.d("GlanceRotation", "submit after " + latency + "ms");
               if (submit(manager, prepared) == 0) throw new IOException();
               prepared = null;
               due = false;
@@ -173,10 +190,12 @@ public class Rotation extends Service {
       filter.addAction(Intent.ACTION_SCREEN_ON);
       if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED);
       else registerReceiver(receiver, filter);
+      getSystemService(DisplayManager.class).registerDisplayListener(displayListener, main);
       book.p.registerOnSharedPreferenceChangeListener(updates);
       registered = true;
       running = true;
     }
+    requested = false;
     if (timer != null) timer.cancel(false);
     due = false;
     worker.execute(
@@ -208,6 +227,7 @@ public class Rotation extends Service {
     main.removeCallbacksAndMessages(null);
     if (registered) {
       unregisterReceiver(receiver);
+      getSystemService(DisplayManager.class).unregisterDisplayListener(displayListener);
       book.p.unregisterOnSharedPreferenceChangeListener(updates);
     }
     if (timer != null) timer.cancel(false);
