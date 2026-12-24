@@ -38,7 +38,7 @@ final class KanaPage {
                 chart(a.scroll.getScrollY());
               }));
     }
-    a.hint("轻点查字源和描写，长按听音。黑底为已学。");
+    a.hint("轻点查字源和描写，长按听音。黑底为六向已掌握。");
     for (String row : Kana.ROWS) {
       LinearLayout line = a.box(true);
       a.add(line);
@@ -52,7 +52,7 @@ final class KanaPage {
         TextView t =
             a.action(
                 script == 2 ? word[0] + " " + word[1] : word[script],
-                a.seen(i) > 0,
+                b.solid(i) == 6,
                 () -> {
                   chartY = a.scroll.getScrollY();
                   detail(i);
@@ -91,6 +91,19 @@ final class KanaPage {
     a.pair("▷  听单词", () -> a.voice.play(i, 4), "▷  听例句", () -> a.voice.play(i, 7));
     a.gap();
     a.pair("←  上一个", () -> detail((i + 45) % 46), "下一个  →", () -> detail((i + 1) % 46));
+    a.heading("已巩固 " + b.solid(i) + " / 6", "跨天到期复测", null);
+    for (int m : Memory.MODES) {
+      Memory c = b.card(i, m);
+      a.entry(
+          3,
+          Memory.LABEL[m],
+          c.status(b.today()),
+          () -> {
+            a.tab = 1;
+            a.begin(java.util.Collections.singletonList(i), m);
+          });
+      if (c.wrong >= 0 && c.retry > 0) a.hint("上次误选    " + b.word(c.wrong)[Memory.COLUMN[m]]);
+    }
     a.voice.play(i, 0);
   }
 

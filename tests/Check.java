@@ -72,12 +72,12 @@ class Check {
       assert Kana.matches(expected, expected.toUpperCase(Locale.ROOT));
       assert expected.matches("[aiueokstnhmyrwfc]+");
       assert !Kana.matches(expected, "");
-      for (int m : new int[] {0, 1, 2, 3, 5}) {
+      for (int m : new int[] {0, 1, 2, 3, 5, 7, 8, 9}) {
         for (List<Integer> scopeIds :
             Arrays.asList(
                 Arrays.asList(i), Arrays.asList(0, 1, 2, 3, 4), Arrays.asList(4, 44, 45))) {
           List<Integer> answers = Kana.choices(words, scopeIds, i, m, new Random(i));
-          int col = new int[] {2, 3, 1, 6, 0, 2}[m];
+          int col = Memory.sameSound(m) ? 2 : Memory.COLUMN[m];
           Set<String> unique = new HashSet<>();
           for (int j : answers) unique.add(words.get(j)[col]);
           assert unique.size() == 4 && answers.contains(i);
@@ -90,8 +90,29 @@ class Check {
         && Kana.scheduled(100, 100, false)
         && !Kana.scheduled(101, 100, false)
         && Kana.scheduled(101, 100, true);
-    assert Kana.interval(0) == 1 && Kana.interval(100) == 14;
-    System.out.println("Kana origins, spelling and 690 question sets OK.");
+    for (int skill : Memory.MODES) {
+      Memory c = new Memory();
+      c.review(true, 100, true, -1);
+      assert c.passed == 0;
+      c.review(true, 100, false, -1);
+      assert c.passed == 1 && c.due == 102;
+      c.review(true, 101, false, -1);
+      assert c.passed == 1 && c.due == 102;
+      c = Memory.read(c.save());
+      c.review(true, 102, false, -1);
+      assert c.passed == 2 && c.due > 103;
+      c.review(false, 103, false, 17);
+      assert c.passed == 0 && c.retry == 2 && c.wrong == 17;
+      c.review(true, 103, false, -1);
+      assert c.retry == 2;
+      c.review(true, 104, false, -1);
+      assert c.retry == 1;
+      c.review(true, c.due, false, -1);
+      assert c.passed == 2 && c.retry == 0;
+    }
+    assert !Memory.core(1) && !Memory.core(3) && !Memory.core(6);
+    assert Kana.choices(words, Arrays.asList(1, 2, 3, 4), 11, 8, new Random(2), 17).contains(17);
+    System.out.println("Six skills, FSRS recall, wrong answers and 1104 choice sets OK.");
     for (String entry : course) {
       String[] word = entry.split(" ");
       for (boolean card : new boolean[] {false, true})

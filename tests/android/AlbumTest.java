@@ -79,7 +79,12 @@ public class AlbumTest {
     String[] uris = new String[15];
     for (int j = 0; j < 15; j++) uris[j] = b.get("slotUri" + j, "");
     b.put("seenあ", 1);
-    b.put("scoreあ", 100);
+    for (int m : Memory.MODES) {
+      Memory c = new Memory();
+      c.review(true, b.today() - 2, false, -1);
+      c.review(true, b.today(), false, -1);
+      b.set("fs" + m + "あ", c.save());
+    }
     assertTrue(FixedAlbum.refresh(b) > 0);
     b.set("scope", "う");
     assertEquals(15, FixedAlbum.refresh(b));

@@ -128,8 +128,7 @@ final class FixedAlbum {
     ContentResolver cr = b.c.getContentResolver();
     int[] previous = new int[Slots.COUNT];
     int[] weights = new int[b.words.size()];
-    for (int i = 0; i < weights.length; i++)
-      weights[i] = Learning.weight(b.num("seen" + b.id(i), 0), b.level(i));
+    for (int i = 0; i < weights.length; i++) weights[i] = b.weakness(i);
     for (int j = 0; j < previous.length; j++) previous[j] = b.num("slotIndex" + j, -1);
     int[] plan = Slots.plan(b.range("scope"), weights, previous, b.day().hashCode());
     int changed = 0;

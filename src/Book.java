@@ -61,8 +61,69 @@ class Book {
     return LocalDate.now().toString();
   }
 
+  int today() {
+    return (int) LocalDate.now().toEpochDay();
+  }
+
+  Memory card(int i, int m) {
+    return Memory.read(get("fs" + m + id(i), ""));
+  }
+
   int level(int i) {
-    return num("score" + id(i), 0);
+    int hits = 0;
+    for (int m : Memory.MODES) hits += card(i, m).passed;
+    return hits * 100 / 12;
+  }
+
+  int solid(int i) {
+    int count = 0;
+    for (int m : Memory.MODES) if (card(i, m).passed == 2) count++;
+    return count;
+  }
+
+  int due(int i) {
+    int day = Integer.MAX_VALUE;
+    for (int m : Memory.MODES) day = Math.min(day, card(i, m).due);
+    return day;
+  }
+
+  int weakness(int i) {
+    if (num("seen" + id(i), 0) == 0) return 5;
+    int weight = Learning.weight(1, level(i));
+    int day = today();
+    for (int m : Memory.MODES) {
+      Memory c = card(i, m);
+      if (c.retry > 0) return 15;
+      if (c.last > 0 && day >= c.due)
+        weight = Math.max(weight, 5 + (int) (8 * (1 - c.recall(day))));
+    }
+    return weight;
+  }
+
+  int nextSkill(int i, boolean errors) {
+    int day = today(), best = -1, selected = 0;
+    int start = num("seen" + id(i), 0) % 6;
+    for (int j = 0; j < 6; j++) {
+      int m = Memory.MODES[(j + start) % 6];
+      Memory c = card(i, m);
+      int priority =
+          c.retry > 0 && (errors || c.due <= day)
+              ? 500
+              : c.last > 0 && c.due <= day
+                  ? 300 + (int) (100 * (1 - c.recall(day)))
+                  : c.last == 0 ? 200 : Math.max(0, 100 - (c.due - day));
+      if (priority > best) {
+        selected = m;
+        best = priority;
+      }
+    }
+    return selected;
+  }
+
+  int retries(int i) {
+    int count = 0;
+    for (int m : Memory.MODES) count += card(i, m).retry;
+    return count;
   }
 
   List<Integer> range(String key) {
@@ -74,8 +135,7 @@ class Book {
 
   int choose() {
     int[] weights = new int[words.size()];
-    for (int i = 0; i < weights.length; i++)
-      weights[i] = Learning.weight(num("seen" + id(i), 0), level(i));
+    for (int i = 0; i < weights.length; i++) weights[i] = weakness(i);
     return Learning.pick(range("active"), num("last", -1), weights, new Random());
   }
 

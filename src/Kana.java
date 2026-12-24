@@ -126,30 +126,26 @@ final class Kana {
     return early ? due > today : due <= today;
   }
 
-  static int interval(int score) {
-    return score >= 100 ? 14 : score >= 80 ? 7 : score >= 60 ? 4 : score >= 40 ? 2 : 1;
-  }
-
-  static int mode(int pos, int seen, boolean fresh) {
-    return fresh
-        ? new int[] {0, 5, 2}[pos % 3]
-        : new int[] {5, 2, 6, 1, 0, 3}[(pos + Math.max(0, seen - 1)) % 6];
+  static List<Integer> choices(
+      List<String[]> words, List<Integer> scope, int i, int m, Random random) {
+    return choices(words, scope, i, m, random, -1);
   }
 
   static List<Integer> choices(
-      List<String[]> words, List<Integer> scope, int i, int m, Random random) {
-    int c = new int[] {2, 3, 1, 6, 0, 0}[m];
+      List<String[]> words, List<Integer> scope, int i, int m, Random random, int mistake) {
+    int c = Memory.COLUMN[m];
     List<Integer> near = new ArrayList<>(scope), all = new ArrayList<>();
     for (int j = 0; j < words.size(); j++) all.add(j);
     Collections.shuffle(near, random);
     Collections.shuffle(all, random);
     near.addAll(all);
+    if (mistake >= 0) near.add(0, mistake);
     List<Integer> result = new ArrayList<>();
     result.add(i);
     Set<String> used = new HashSet<>();
-    used.add(words.get(i)[m == 5 ? 2 : c]);
+    used.add(words.get(i)[Memory.sameSound(m) ? 2 : c]);
     for (int j : near)
-      if (used.add(words.get(j)[m == 5 ? 2 : c])) {
+      if (used.add(words.get(j)[Memory.sameSound(m) ? 2 : c])) {
         result.add(j);
         if (result.size() == 4) break;
       }

@@ -1,6 +1,12 @@
-# 一瞥 · Android 本地测试版 0.9.1
+# 一瞥 · Android 本地测试版 0.10.0
 
 Android 9 起，建议先用三星 S23 系列测试。Glance.apk 为本地测试签名，未上架。无需账号。安装本身不会改壁纸，手动设置或启动轮换会覆盖原锁屏图，关闭轮换保留最后一张。请先保留原图。
+
+## 0.10 六向掌握与 FSRS
+
+练习页按平假名、片假名、读音三者之间的六个方向分别记录进度，共 276 项。在假名手册点开任意假名，可查看各项到期时间、上次误选和单项练习入口。新课跟练答对只记接触。点击「继续本组」做独立练习，每个方向第一次独立答对记半格，跨天到期复测通过记满格。提前答对不涨分，答错只重置当前方向。六项满格才算掌握。单词、词义和拼写单独统计。旧版打卡和作答历史保留，旧总分无法证明具体方向，标为待验证。
+
+复习采用 [py-fsrs](https://github.com/open-spaced-repetition/py-fsrs) 的 FSRS-6 默认记忆公式与参数，按本地日历日调度。答错用 Again，答对用 Good，目标保持率 90%，不随机抖动。短时跟练、跨天门槛、错误后的次日重试是本应用的规则。壁纸优先错项和到期项，曝光不会加分。以前版本的总分和固定间隔规则已停用。
 
 ## 0.9.1 固定相册与真人假名
 
@@ -70,7 +76,7 @@ PowerShell 7 运行 ./build.ps1。依赖位于未跟踪的 .tools 下，使用 A
 在已安装 JDK 17 的终端运行以下检查。
 
 ```
-javac -encoding UTF-8 -d out/tests src/Club.java src/Kana.java src/Learning.java src/Round.java src/Caption.java src/Placement.java tests/Check.java tests/Preview.java
+javac -encoding UTF-8 -d out/tests src/Memory.java src/Slots.java src/Club.java src/Kana.java src/Learning.java src/Round.java src/Caption.java src/Placement.java tests/Check.java tests/Preview.java
 java -ea -cp out/tests ink.glance.study.Check
 java -ea -cp out/tests ink.glance.study.Preview
 ```

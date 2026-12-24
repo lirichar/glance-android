@@ -54,6 +54,51 @@ public class FlowTest {
     assertTrue(s, click(a.page, s));
   }
 
+  void listenAndChoose(int target) {
+    TextView listen = a.page.findViewWithTag(Integer.valueOf(target));
+    ViewGroup row = (ViewGroup) listen.getParent();
+    View choice = row.getChildAt(1);
+    assertFalse(choice.isEnabled());
+    listen.performClick();
+    assertTrue(choice.isEnabled());
+    choice.performClick();
+  }
+
+  @Test
+  public void independentSkills() {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      a.go(1);
+      java.util.List<Integer> one = java.util.Collections.singletonList(11);
+      a.begin(one, 3);
+      a.answer(11, true, 3, "白色");
+      assertEquals(0, a.seen(11));
+      assertEquals(0, a.b.level(11));
+      int today = a.b.today();
+      for (int m : Memory.MODES) {
+        Memory c = new Memory();
+        c.review(true, today - 2, false, -1);
+        a.b.set("fs" + m + "し", c.save());
+      }
+      for (int m : Memory.MODES) {
+        assertTrue(a.b.level(11) < 100);
+        a.begin(one, m);
+        a.answer(11, true, m, "");
+      }
+      assertEquals(100, a.b.level(11));
+      a.begin(one, 8);
+      a.answer(11, false, 8, "ツ");
+      assertEquals(5, a.b.solid(11));
+      assertEquals(17, a.b.card(11, 8).wrong);
+      assertEquals(8, a.b.nextSkill(11, true));
+      a.begin(one, 3);
+      a.answer(11, true, 3, "白色");
+      assertEquals(5, a.b.solid(11));
+      a.kanaPage.detail(11);
+      show("weak");
+    }
+  }
+
   @Test
   public void run() throws Exception {
     try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
@@ -66,7 +111,7 @@ public class FlowTest {
       show("new");
       tap("开始答题");
       show("quiz");
-      tap("a");
+      listenAndChoose(0);
       show("answer");
       assertEquals(1, a.right);
       tap("下一题");
@@ -79,12 +124,15 @@ public class FlowTest {
       assertEquals(3, a.right);
       tap("下一题");
       tap("开始答题");
-      tap("e");
+      listenAndChoose(3);
       tap("下一题");
       tap("开始答题");
-      tap("お");
+      tap("オ");
       assertEquals(5, a.right);
       assertEquals(a.b.day(), a.b.get("done", ""));
+      assertEquals(0, a.b.level(0));
+      tap("继续本组");
+      assertEquals(10, a.mode);
       a.go(1);
       a.kanaPage.chart();
       show("chart");
