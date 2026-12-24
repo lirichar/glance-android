@@ -56,12 +56,56 @@ public class FlowTest {
 
   void listenAndChoose(int target) {
     TextView listen = a.page.findViewWithTag(Integer.valueOf(target));
-    ViewGroup row = (ViewGroup) listen.getParent();
-    View choice = row.getChildAt(1);
-    assertFalse(choice.isEnabled());
     listen.performClick();
-    assertTrue(choice.isEnabled());
-    choice.performClick();
+    tap("确认选择");
+  }
+
+  void advance() {
+    Shadows.shadowOf(android.os.Looper.getMainLooper())
+        .idleFor(360, java.util.concurrent.TimeUnit.MILLISECONDS);
+  }
+
+  @Test
+  public void retryAndResume() {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      a.b.set("scope", "あ");
+      a.start(false);
+      tap("开始答题");
+      a.answer(0, false, 5, "い");
+      show("retry");
+      assertFalse(a.done(false));
+      String before = a.b.card(0, 5).save();
+      tap("再试一次");
+      a.answer(0, false, 5, "い");
+      assertEquals(before, a.b.card(0, 5).save());
+      a.go(0);
+      a.start(false);
+      assertEquals(5, a.retryMode);
+      tap("あ");
+      advance();
+      assertEquals(before, a.b.card(0, 5).save());
+      a.go(0);
+      a.start(false);
+      assertEquals(2, a.activeMode);
+      tap("ア");
+      assertEquals(0, a.right);
+      assertTrue(a.done(false));
+      assertEquals(0, a.b.level(0));
+      a.b.set("firstあ", "2020-01-01");
+      a.start(true);
+      a.answer(0, true, a.activeMode, "");
+      advance();
+      assertEquals(6, a.activeMode);
+      a.answer(0, false, 6, "i");
+      tap("再试一次");
+      assertEquals(6, a.activeMode);
+      assertFalse(a.done(true));
+      tap("a");
+      tap("确认");
+      assertTrue(a.done(true));
+      assertEquals(0, a.right);
+    }
   }
 
   @Test
@@ -109,30 +153,27 @@ public class FlowTest {
       show("study");
       a.start(false);
       show("new");
-      tap("开始答题");
-      show("quiz");
-      listenAndChoose(0);
+      for (int n = 0; n < 5; n++) {
+        if (n % 2 == 0) {
+          if (n < 4) tap("下一个假名");
+          tap("开始答题");
+        }
+        if (n == 0) show("quiz");
+        tap(a.b.word(n)[0]);
+        advance();
+        if (n == 0) show("pairing");
+        tap(a.b.word(n)[1]);
+        advance();
+        assertEquals(n + 1, a.right);
+      }
       show("answer");
-      assertEquals(1, a.right);
-      tap("下一题");
-      tap("开始答题");
-      tap("い");
-      assertEquals(2, a.right);
-      tap("下一题");
-      tap("开始答题");
-      tap("ウ");
-      assertEquals(3, a.right);
-      tap("下一题");
-      tap("开始答题");
-      listenAndChoose(3);
-      tap("下一题");
-      tap("开始答题");
-      tap("オ");
-      assertEquals(5, a.right);
       assertEquals(a.b.day(), a.b.get("done", ""));
       assertEquals(0, a.b.level(0));
-      tap("继续本组");
-      assertEquals(10, a.mode);
+      tap("回到今天");
+      a.begin(java.util.Collections.singletonList(0), 0);
+      show("sounds");
+      listenAndChoose(0);
+      assertEquals(1, a.right);
       a.go(1);
       a.kanaPage.chart();
       show("chart");
@@ -152,8 +193,16 @@ public class FlowTest {
       Gallery.choose(a);
       assertTrue(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().isShowing());
       org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().dismiss();
+      tap("调整布局与时钟留白");
+      assertTrue(a.clockInfo.isShown());
+      tap("调整布局与时钟留白");
+      assertFalse(a.clockInfo.isShown());
       a.go(3);
+      tap("逐词编辑");
       a.go(4);
+      show("settings");
+      tap("模型接口");
+      tap("备份与导入");
     }
   }
 }
