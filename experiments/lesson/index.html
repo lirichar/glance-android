@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<title>一瞥 · 五十音学习实验</title>
+<style>
+*{box-sizing:border-box} :root{font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;color:#191919;--muted:#636363;--line:#dededa;--pale:#f4f4f2}
+body{margin:0;background:#eeefec;background-image:radial-gradient(#0001 .85px,transparent .85px);background-size:14px 14px}
+button,input{font:inherit;color:inherit;accent-color:black}
+button{cursor:pointer;background:none;border:0;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:hover{background-color:#00000009}button:active{transform:translateY(1px)}:focus-visible{outline:2px dashed #777;outline-offset:3px}button:disabled{opacity:.35;cursor:default}
+main{max-width:1120px;margin:auto;min-height:100dvh;display:grid;align-items:center;grid-template-columns:390px 1fr;gap:clamp(30px,6vw,94px);padding:36px 32px}
+#phone{background:white;width:100%;height:800px;max-height:calc(100dvh - 72px);min-height:664px;border:1px solid #ccc;box-shadow:0 24px 48px -18px #0002,0 0 0 7px #fafafa;border-radius:34px;display:flex;flex-direction:column;overflow:hidden}
+#screen{flex:1;overflow-y:auto;scrollbar-width:none;padding:0 23px 18px;display:flex;flex-direction:column}
+#screen>*{flex-shrink:0}#screen::-webkit-scrollbar{display:none}
+h1,h2,h3,p{margin:0}h1{font-size:29px;letter-spacing:-.7px;font-weight:650}h2{font-size:21px;font-weight:650}h3{font-size:16px}p{font-size:14px;color:var(--muted);line-height:1.8}
+small,.sub{font-size:13px;color:var(--muted);line-height:1.7}.mono{font:12px ui-monospace,Consolas,monospace;letter-spacing:1.5px}.serif{font-family:"Yu Mincho","Noto Serif CJK JP",SimSun,serif}.h{display:flex;align-items:center;justify-content:space-between;gap:8px}.top{min-height:70px}.head{margin:12px 0 18px}.name{letter-spacing:5px;font-size:19px;font-weight:bold}.bare{font-size:14px;min-height:44px;color:#505050;display:inline-flex;gap:6px;align-items:center;justify-content:center}.close{width:42px;height:44px;font-size:25px}.primary,.secondary{min-height:54px;border-radius:13px;width:100%;padding:13px 18px;display:flex;align-items:center;justify-content:space-between;font-size:16px;font-weight:600;border:1px solid var(--line)}
+.primary,.chosen,.key.chosen,.switch button.sel,.primary:hover{background:#191919;color:white;border-color:#191919}
+.row{border-bottom:1px solid var(--line);min-height:58px;width:100%;text-align:left;font-size:15px;padding:6px 0}.sm{font-size:13px}.gap{height:18px}.fill{flex:1 0 10px!important}.center{text-align:center}
+.hero{position:relative;min-height:225px;isolation:isolate;overflow:hidden;border-radius:19px;background:#efefed;display:flex;flex-direction:column;align-items:flex-start;padding:22px 20px 18px}
+.hero img{width:74%;height:100%;object-fit:cover;object-position:50% 18%;position:absolute;z-index:-2;top:0;right:0;filter:grayscale(1)}
+.hero:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#efefed 22%,#efefedc9 38%,transparent 65%)}
+.hero b{font-size:70px;font-weight:400;line-height:1.26}.hero .bare{color:#161616}.hero .h{background:#efefedb8;border-radius:10px;padding:0 6px}.hero .mono{color:#505050;font-size:10px}
+nav{border-top:1px solid #eee;display:flex;padding:8px 12px 12px;gap:10px}
+nav:empty{display:none}nav button{flex:1;min-height:50px;display:grid;place-content:center;justify-items:center;gap:5px;color:#777;font-size:12px;border-radius:14px}
+nav .active{color:#111;font-weight:700}
+svg{display:block} .rule{height:1px;background:var(--line);margin:20px 0}.bar{height:4px;background:#eee;border-radius:4px;overflow:hidden}.bar i{display:block;background:currentColor;height:100%}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:12px}.key{height:74px;display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid #d4d4d1;border-radius:15px;font-size:27px}
+.question{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:162px;font-size:82px;gap:12px}
+.play{border-radius:50%;background:#1b1b1b;color:white;width:85px;height:85px;display:grid;place-content:center}
+.play:hover{background:#353535}
+#notice{font-size:13px;min-height:24px;color:#555;text-align:center;margin:8px 0}
+input[type=text]{padding:12px;width:100%;text-align:center;letter-spacing:3px;text-transform:lowercase;font-size:25px;border:0;border-bottom:1px solid black;background:#fafafa}
+.glyph{font-size:40px;line-height:1.7}.pair{display:flex;gap:10px}.pair>*{flex:1;background:var(--pale);padding:14px 6px;border-radius:15px;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.grid button{background:#f4f4f2;min-height:44px;border-radius:8px;font-size:19px}.grid button.mark{background:#212121;color:white}
+.lock{background:white;border:1px solid #ddd;border-radius:22px;aspect-ratio:9/19.3;width:min(72%,25dvh);margin:auto;position:relative;overflow:hidden;box-shadow:0 8px 18px #0001}
+.lock img{width:100%;height:72%;bottom:0;left:0;position:absolute;object-fit:cover;filter:grayscale(1)}.clock{text-align:center;padding-top:12%;font:400 37px/1.1 Arial}
+.overlay{position:absolute;bottom:6%;left:5%;width:90%;background:#ffffffe0;border-radius:9px;text-align:left;padding:10px 12px;font-size:12px;line-height:1.7}
+.overlay b{font-size:16px}.switch{display:flex;padding:3px;background:#e4e4e0;border-radius:10px;gap:3px}.switch button{min-height:36px;flex:1;border-radius:8px;padding:3px 10px;font-size:13px;white-space:nowrap}
+#lab{display:block;min-width:0;padding:10px 0}.kicker{display:flex;align-items:center;gap:12px;font:600 12px Consolas,monospace;letter-spacing:2px}
+.kicker:before{content:"";height:2px;width:27px;background:#191919}
+#lab h1{margin:16px 0 12px;font-size:clamp(26px,3vw,38px);letter-spacing:-1px}
+#lab .controls{display:flex;gap:12px;justify-content:space-between;margin:22px 0 16px;flex-wrap:wrap}
+#lab table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;height:44px;padding:0 6px;border-bottom:1px solid #ccc}th{font-weight:400;color:#606060;font-size:12px}th:first-child,td:first-child{text-align:left}
+tr.best{font-weight:bold;background:#fff9}#plot{background:#ffffffbd;border-radius:14px;padding:16px 18px 12px;margin-top:18px}
+#plot svg{width:100%;margin:10px 0 0}#plot input{width:100%}
+details{font-size:13px;line-height:1.8;color:#444;margin-top:12px}summary{cursor:pointer;font-weight:600;min-height:34px}details p{font-size:13px;margin:6px 0}
+.mobile{display:none}.tag{border:1px solid var(--line);border-radius:20px;padding:5px 10px;font-size:12px}
+@media(max-width:900px){
+body{background:white}main{display:block;margin:auto;padding:0;max-width:480px}
+#phone{border:0;box-shadow:none;min-height:0;height:100dvh;max-height:none;border-radius:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+.mobile{display:block}#lab{display:none;padding:22px 16px}body.lab #phone{display:none}body.lab #lab{display:block}
+#lab table{font-size:12px}th,td{padding:0 3px}.switch button{padding:4px 8px}.hero{min-height:196px}
+}
+@media(max-height:730px){.top{min-height:54px}.gap{height:13px}.head{margin:8px 0 12px}.hero{min-height:170px;padding:12px 18px}.hero b{font-size:52px}.question{min-height:125px}.key{height:62px}.lock{width:min(72%,24dvh)}}
+</style></head>
+<body><main>
+<section id="phone" aria-label="一瞥试用"><div id="screen"></div><nav id="nav"></nav></section>
+<section id="lab" aria-label="排课方案比较"></section></main>
+<script>
+/* DATA */
+/* APP */
+</script></body></html>
