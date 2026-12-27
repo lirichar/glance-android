@@ -86,11 +86,12 @@ final class Lesson {
         l.tasks.add(t);
         l.tasks.add(new Task(i, 2));
       } else if (mode == -2) {
-        int m = b.nextSkill(i, false);
+        Memory[] cards = b.skills(i);
+        int seen = b.num("seen" + b.id(i), 0);
+        int m = ReviewPlan.reviewSkill(cards, seen, day, j, mixed, -1);
         l.tasks.add(new Task(i, m));
         if (!mixed) {
-          Memory[] cards = b.skills(i);
-          int other = ReviewPlan.skill(cards, b.num("seen" + b.id(i), 0) + 1, day, m, false);
+          int other = ReviewPlan.reviewSkill(cards, seen + 1, day, j, false, m);
           boolean spell =
               scope.length() == 1 || (day - start + 1) % 3 == 0 || cards[other].due > day;
           l.tasks.add(new Task(i, spell ? 6 : other));

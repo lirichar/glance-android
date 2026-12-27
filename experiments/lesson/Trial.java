@@ -48,8 +48,10 @@ public class Trial {
     return false;
   }
 
-  int skill(int i) {
-    int m = ReviewPlan.skill(cards[i], seen[i], day, -1, false);
+  int skill(int i, int index) {
+    int m =
+        ReviewPlan.reviewSkill(
+            cards[i], seen[i], day, plan == Plan.CURRENT ? 0 : index, plan == Plan.MIX, -1);
     return cards[i][m].due > day ? -1 : m;
   }
 
@@ -73,13 +75,14 @@ public class Trial {
       List<Integer> picks = select();
       boolean[][] tested = new boolean[size][10];
       int core = 0, wrong = 0, lateError = 0;
-      for (int i : picks) {
+      for (int index = 0; index < picks.size(); index++) {
+        int i = picks.get(index);
         // MIX asks one direction per distinct kana, followed by up to two separate spellings.
         for (int step = 0; step < (plan == Plan.MIX ? 1 : 2); step++) {
           boolean good = answers.nextInt(100) >= error;
           if (!good) wrong++;
           if (step == 1 && (plan == Plan.CURRENT || day % 3 == 0)) continue;
-          int m = skill(i);
+          int m = skill(i, index);
           if (m < 0) {
             if (step == 0) throw new AssertionError();
             continue;

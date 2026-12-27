@@ -50,6 +50,11 @@ final class ReviewPlan {
     return out;
   }
 
+  // Break ties by question position. Error and due priorities still take precedence.
+  static int reviewSkill(Memory[] cards, int seen, int day, int index, boolean mixed, int exclude) {
+    return skill(cards, seen + index * (mixed ? 1 : 2), day, exclude, false);
+  }
+
   static int skill(Memory[] cards, int seen, int day, int exclude, boolean errors) {
     int best = -1, selected = -1;
     for (int j = 0; j < Memory.MODES.length; j++) {

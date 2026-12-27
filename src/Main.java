@@ -6,9 +6,13 @@ import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
+import android.text.InputType;
 import android.view.*;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import java.io.*;
+import java.text.Normalizer;
 import java.util.*;
 import java.util.concurrent.*;
 import org.json.*;
@@ -916,7 +920,7 @@ public class Main extends Activity {
                 + " / "
                 + lesson.baseCount());
     meter(pos, lesson.baseCount());
-    space(22);
+    space(m == 6 ? 6 : 22);
     TextView prompt =
         label(
             new String[] {
@@ -937,7 +941,7 @@ public class Main extends Activity {
     instruction = prompt;
     prompt.setGravity(Gravity.CENTER);
     add(prompt);
-    gap();
+    if (m != 6) gap();
     if (m == 1 || m == 5 || m == 8) {
       int sound = m == 1 ? 4 : 0;
       TextView play = action("▷   再听一遍", true, () -> voice.play(i, sound));
@@ -951,17 +955,17 @@ public class Main extends Activity {
               m == 3
                   ? a[3]
                   : a[m == 7 || m == 9 || (m == 6 && lesson.questions.indexOf(i) % 2 == 1) ? 1 : 0],
-              m == 3 ? 42 : 70,
+              m == 3 ? 42 : m == 6 ? 60 : 70,
               INK);
       q.setGravity(Gravity.CENTER);
       q.setTypeface(Typeface.SERIF);
       add(q);
     }
-    gap();
     if (m == 6) {
       spelling(i);
       return;
     }
+    gap();
     int col = Memory.COLUMN[m];
     int mistake = Memory.core(m) ? b.card(i, m).wrong : -1;
     List<Integer> ids = Kana.choices(b.words, b.range("scope"), i, m, new Random(), mistake);
@@ -1033,55 +1037,108 @@ public class Main extends Activity {
     help(i, m);
   }
 
-  void spelling(int i) {
-    StringBuilder buffer = new StringBuilder();
-    TextView input = label("＿", 24, INK);
-    input.setTypeface(Typeface.MONOSPACE);
-    input.setGravity(Gravity.CENTER);
-    add(input);
-    for (String line : new String[] {"aiueo", "kstnh", "myrwf", "c"}) {
-      LinearLayout row = box(true);
-      add(row);
-      for (char key : line.toCharArray())
-        cell(
-            row,
-            action(
-                "" + key,
-                false,
-                () -> {
-                  if (buffer.length() < 3) buffer.append(key);
-                  input.setText(buffer.toString());
-                }));
-      if (line.equals("c")) {
-        cell(
-            row,
-            action(
-                "退格",
-                false,
-                () -> {
-                  if (buffer.length() > 0) buffer.deleteCharAt(buffer.length() - 1);
-                  input.setText(buffer.length() == 0 ? "＿" : buffer.toString());
-                }));
-        cell(
-            row,
-            action(
-                "确认",
-                true,
-                () -> {
-                  if (buffer.length() == 0) {
-                    toast("先点字母拼读");
-                    return;
-                  }
-                  String guess = buffer.toString();
-                  answer(
-                      i,
-                      Kana.matches(b.word(i)[2], guess) || (i == 44 && guess.equals("wo")),
-                      6,
-                      guess);
-                }));
-      }
+  // The specialty picker is a dialog. It can still own window focus when the field is added.
+  final class RomajiInput extends EditText {
+    private boolean requested;
+
+    RomajiInput() {
+      super(Main.this);
     }
-    btn("暂时想不起来", () -> answer(i, false, 6, ""));
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+      super.onWindowFocusChanged(focused);
+      if (focused && !requested) post(this::openOnce);
+    }
+
+    void openOnce() {
+      if (requested || !isAttachedToWindow() || !hasWindowFocus() || !hasFocus() || !accepting)
+        return;
+      requested = true;
+      if (Build.VERSION.SDK_INT >= 30 && getWindowInsetsController() != null)
+        getWindowInsetsController().show(WindowInsets.Type.ime());
+      else
+        getSystemService(InputMethodManager.class)
+            .showSoftInput(this, InputMethodManager.SHOW_IMPLICIT);
+    }
+  }
+
+  void spelling(int i) {
+    int ticket = epoch;
+    RomajiInput field = new RomajiInput();
+    field.setTag("romaji");
+    field.setSingleLine(true);
+    // Sogou on Samsung ignores FORCE_ASCII alone. Use its Latin layout without autofill.
+    field.setInputType(
+        InputType.TYPE_CLASS_TEXT
+            | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    field.setImeHintLocales(new LocaleList(Locale.US));
+    field.setImeOptions(
+        EditorInfo.IME_ACTION_DONE
+            | EditorInfo.IME_FLAG_FORCE_ASCII
+            | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+    field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+    field.setTextSize(23);
+    field.setTextColor(INK);
+    field.setHintTextColor(MUTE);
+    field.setGravity(Gravity.CENTER);
+    field.setHint("输入罗马音");
+    field.setBackground(paper(0xfffafafa, 0xffdedede));
+    field.setMinHeight(dp(54));
+    field.setPadding(dp(12), 0, dp(12), 0);
+    add(field);
+    InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+    Runnable submit =
+        () -> {
+          if (!accepting || ticket != epoch) return;
+          String guess =
+              Normalizer.normalize(val(field), Normalizer.Form.NFKC)
+                  .trim()
+                  .toLowerCase(Locale.ROOT);
+          if (!guess.matches("[a-z]+")) {
+            instruction.setText(guess.isEmpty() ? "请输入罗马音" : "请用英文字母输入");
+            field.requestFocus();
+            field.selectAll();
+            return;
+          }
+          boolean correct = Kana.matches(b.word(i)[2], guess) || (i == 44 && guess.equals("wo"));
+          boolean more =
+              lesson.position + 1 < lesson.tasks.size()
+                  && lesson.tasks.get(lesson.position + 1).skill == 6;
+          if (!correct || !more) keyboard.hideSoftInputFromWindow(field.getWindowToken(), 0);
+          answer(i, correct, 6, guess);
+        };
+    field.setOnEditorActionListener(
+        (v, action, event) -> {
+          if (action == EditorInfo.IME_ACTION_DONE
+              || action == EditorInfo.IME_ACTION_GO
+              || (event != null
+                  && (event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                      || event.getKeyCode() == KeyEvent.KEYCODE_NUMPAD_ENTER))) {
+            if (event == null
+                || (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0))
+              submit.run();
+            return true;
+          }
+          return false;
+        });
+    space(10);
+    LinearLayout row = box(true);
+    add(row);
+    cell(
+        row,
+        action(
+            "想不起来",
+            false,
+            () -> {
+              keyboard.hideSoftInputFromWindow(field.getWindowToken(), 0);
+              answer(i, false, 6, "");
+            }));
+    cell(row, action("确认", true, submit));
+    field.requestFocus();
+    field.post(field::openOnce);
   }
 
   void help(int i, int m) {
@@ -1626,7 +1683,7 @@ public class Main extends Activity {
 
   String modeName() {
     int m = b.num("mode", 0);
-    if (m != 0 && !Rotation.running) return "轮换未运行";
+    if (m != 0 && !Rotation.running) return restartingRotation ? "正在恢复" : "轮换未运行";
     return m == 0 ? "轮换关闭" : m == 1 ? "熄屏更换" : m == 1440 ? "每天" : m + " 分钟";
   }
 
@@ -1667,6 +1724,21 @@ public class Main extends Activity {
     hintChoice.setOnClickListener(v -> chooseHints());
     add(hintChoice);
     hairline();
+    batteryHelp =
+        action(
+            "后台受限  ·  查看一瞥的电池设置",
+            false,
+            () -> {
+              try {
+                startActivity(
+                    new Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", getPackageName(), null)));
+              } catch (ActivityNotFoundException e) {
+                toast("请打开系统设置 → 应用程序 → 一瞥 → 电池");
+              }
+            });
+    add(batteryHelp);
     activeRange = label(rotationStatus(), 13, MUTE);
     add(activeRange);
     activeRange.setVisibility(b.num("mode", 0) == 0 ? View.GONE : View.VISIBLE);
@@ -1746,6 +1818,7 @@ public class Main extends Activity {
     stopButton.setVisibility(b.num("mode", 0) == 0 ? View.GONE : View.VISIBLE);
     errorNote = label(b.get("error", ""), 13, MUTE);
     add(errorNote);
+    updateRotationStatus();
     int ticket = epoch, offset = wallOffset;
     scroll.post(
         () -> {
@@ -1759,17 +1832,55 @@ public class Main extends Activity {
       requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 2);
   }
 
+  TextView batteryHelp;
+  boolean restartingRotation;
+
   protected void onResume() {
     super.onResume();
-    if (onWall && activeRange != null) {
-      activeRange.setText(rotationStatus());
-      modeMarker.setText("CANVAS    /    " + modeName());
-      errorNote.setText(b.get("error", ""));
+    restoreRotation();
+    updateRotationStatus();
+  }
+
+  // A replacement install or a vendor process stop can leave an enabled rotation without a service.
+  // Resume the exact saved range, never silently opt in or adopt an edited course selection.
+  void restoreRotation() {
+    if (restartingRotation
+        || Rotation.running
+        || b.num("mode", 0) <= 0
+        || b.num("fixed", 0) != 0
+        || b.get("active", "").isEmpty()
+        || b.range("active").isEmpty()) return;
+    try {
+      startForegroundService(new Intent(this, Rotation.class));
+      restartingRotation = true;
+      page.postDelayed(
+          () -> {
+            restartingRotation = false;
+            if (!isDestroyed() && !isFinishing()) updateRotationStatus();
+          },
+          800);
+    } catch (IllegalStateException | SecurityException e) {
+      b.set("error", "系统未允许恢复轮换，请检查后台限制后重新开启。");
     }
   }
 
+  void updateRotationStatus() {
+    if (!onWall || activeRange == null || stopButton == null || errorNote == null) return;
+    boolean enabled = b.num("mode", 0) != 0;
+    batteryHelp.setVisibility(
+        enabled && getSystemService(ActivityManager.class).isBackgroundRestricted()
+            ? View.VISIBLE
+            : View.GONE);
+    activeRange.setText(rotationStatus());
+    activeRange.setVisibility(enabled ? View.VISIBLE : View.GONE);
+    stopButton.setVisibility(enabled ? View.VISIBLE : View.GONE);
+    modeMarker.setText("CANVAS    /    " + modeName());
+    errorNote.setText(b.get("error", ""));
+  }
+
   String rotationStatus() {
-    if (b.num("mode", 0) != 0 && !Rotation.running) return "轮换未运行，点「锁屏轮换」重新开启。";
+    if (b.num("mode", 0) != 0 && !Rotation.running)
+      return restartingRotation ? "正在恢复轮换…" : "轮换未运行，点「锁屏轮换」重新开启。";
     return b.num("mode", 0) == 0
         ? "自动轮换已关闭"
         : "正在轮换    "
@@ -1813,10 +1924,7 @@ public class Main extends Activity {
         }
         page.postDelayed(
             () -> {
-              if (onWall && !isDestroyed()) {
-                modeMarker.setText("CANVAS    /    " + modeName());
-                activeRange.setText(rotationStatus());
-              }
+              if (!isDestroyed()) updateRotationStatus();
             },
             800);
         toast(m == 1 ? "已开启。下次熄屏后更换锁屏" : "已开启。到期后等屏幕熄灭再更换");
@@ -1825,13 +1933,7 @@ public class Main extends Activity {
         toast("系统未允许启动轮换");
       }
     }
-    if (onWall) {
-      modeMarker.setText("CANVAS    /    " + modeName());
-      activeRange.setText(rotationStatus());
-      activeRange.setVisibility(b.num("mode", 0) == 0 ? View.GONE : View.VISIBLE);
-      stopButton.setVisibility(b.num("mode", 0) == 0 ? View.GONE : View.VISIBLE);
-      errorNote.setText(b.get("error", ""));
-    }
+    updateRotationStatus();
   }
 
   void edit() {

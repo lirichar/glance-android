@@ -105,7 +105,7 @@ public class FlowTest {
       tap("再试一次");
       assertEquals(6, a.activeMode);
       assertFalse(a.done(true));
-      tap("a");
+      ((EditText) a.page.findViewWithTag("romaji")).setText("A");
       tap("确认");
       assertTrue(a.done(true));
       assertEquals(1, a.lesson.first);
@@ -219,6 +219,89 @@ public class FlowTest {
       assertEquals(3, a.lesson.task().i);
       b.set("scope", "あいうえ");
       assertNull(a.pending(true));
+    }
+  }
+
+  @Test
+  public void systemKeyboardAndSubmit() {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      a.begin(java.util.Arrays.asList(11, 44), 6);
+      EditText field = a.page.findViewWithTag("romaji");
+      assertEquals(java.util.Locale.US, field.getImeHintLocales().get(0));
+      assertTrue(
+          (field.getImeOptions() & android.view.inputmethod.EditorInfo.IME_FLAG_FORCE_ASCII) != 0);
+      assertEquals(
+          android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+          field.getInputType() & android.text.InputType.TYPE_MASK_VARIATION);
+      tap("确认");
+      field.setText("是");
+      field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+      assertEquals(0, a.b.num("attempts" + a.b.day(), 0));
+      field.setText(" ＳＨＩ ");
+      field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+      field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+      advance();
+      assertEquals(1, a.lesson.first);
+      assertEquals(44, a.lesson.task().i);
+      EditText second = a.page.findViewWithTag("romaji");
+      assertEquals("", second.getText().toString());
+      second.setText("Wo");
+      tap("确认");
+      assertFalse(a.quiz);
+      assertEquals(2, a.lesson.first);
+      assertEquals(2, a.b.num("attempts" + a.b.day(), 0));
+      assertEquals(0, a.b.level(11));
+    }
+  }
+
+  @Test
+  public void resumeOnlyEnabledRotation() {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      var shadow = Shadows.shadowOf(a.getApplication());
+      assertNull(shadow.getNextStartedService());
+      a.b.put("mode", 1);
+      a.restoreRotation();
+      assertNull(shadow.getNextStartedService());
+      a.b.set("active", "しすせ");
+      a.b.set("scope", "いうえ");
+      a.b.put("fixed", 1);
+      a.restoreRotation();
+      assertNull(shadow.getNextStartedService());
+      a.b.put("fixed", 0);
+      ctrl.pause().resume();
+      assertEquals(
+          Rotation.class.getName(), shadow.getNextStartedService().getComponent().getClassName());
+      assertEquals("しすせ", a.b.get("active", ""));
+      a.restoreRotation();
+      assertNull(shadow.getNextStartedService());
+      a.b.put("mode", 0);
+      a.restartingRotation = false;
+      a.restoreRotation();
+      assertNull(shadow.getNextStartedService());
+    }
+  }
+
+  @Test
+  public void varietyWithoutOverridingDueSkill() {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      Book book = a.b;
+      String scope = Kana.ORDER;
+      book.set("scope", scope);
+      for (int i = 0; i < 8; i++) {
+        book.put("seen" + book.id(i), 2);
+        book.set("first" + book.id(i), java.time.LocalDate.now().minusDays(1).toString());
+      }
+      a.start(true);
+      java.util.Set<Integer> skills = new java.util.HashSet<>();
+      for (int j = 0; j < 8; j++) skills.add(a.lesson.tasks.get(j).skill);
+      assertEquals(6, skills.size());
+      Memory[] cards = book.skills(0);
+      cards[8].review(false, book.today() - 1, false, 2);
+      for (int j = 0; j < 8; j++)
+        assertEquals(8, ReviewPlan.reviewSkill(cards, 2, book.today(), j, true, -1));
     }
   }
 
