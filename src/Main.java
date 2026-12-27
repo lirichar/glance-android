@@ -123,13 +123,16 @@ public class Main extends Activity {
     gap();
   }
 
+  android.graphics.drawable.Drawable actionBackground(boolean black) {
+    return new android.graphics.drawable.RippleDrawable(
+        android.content.res.ColorStateList.valueOf(black ? 0x40ffffff : 0x16000000),
+        paper(black ? INK : WHITE, black ? INK : 0xffdedede),
+        null);
+  }
+
   TextView action(String s, boolean black, Runnable r) {
     TextView v = label(s, 15, black ? WHITE : INK);
-    v.setBackground(
-        new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(black ? 0x40ffffff : 0x16000000),
-            paper(black ? INK : WHITE, black ? INK : 0xffdedede),
-            null));
+    v.setBackground(actionBackground(black));
     v.setGravity(Gravity.CENTER);
     v.setMinHeight(dp(48));
     v.setPadding(dp(7), dp(10), dp(7), dp(10));
@@ -1368,16 +1371,44 @@ public class Main extends Activity {
     heading("学习范围", "返回课程", backPage);
     hint("已掌握 " + learned + " / 46");
     meter(learned, 46);
-    heading(
-        "已选 " + b.range("scope").size() + " 个",
-        "查看壁纸",
-        () -> {
-          current = b.range("scope").get(0);
-          go(2);
-        });
+    Runnable viewWalls = () -> openWall(b.range("scope").get(0));
+    String scope = b.get("scope", "あいうえお");
+    TextView count = heading("已选 " + scope.length() + " 个", "查看壁纸", viewWalls);
     hint("点按选词，长按编辑。下方短线表示掌握度。");
     gap();
-    String scope = b.get("scope", "あいうえお");
+    TextView preview = action("查看 " + scope.length() + " 张壁纸", true, viewWalls);
+    TextView[] cells = new TextView[b.words.size()];
+    View[] editors = new View[cells.length];
+
+    // Keep the ScrollView's children attached even for bulk changes.
+    class Selection {
+      void toggle(String k) {
+        String current = b.get("scope", "あいうえお");
+        apply(current.contains(k) ? current.replace(k, "") : current + k);
+      }
+
+      void apply(String next) {
+        if (next.isEmpty()) {
+          toast("至少保留一个假名");
+          return;
+        }
+        b.set("scope", next);
+        count.setText("已选 " + next.length() + " 个");
+        preview.setText("查看 " + next.length() + " 张壁纸");
+        for (int i = 0; i < cells.length; i++) {
+          TextView cell = cells[i];
+          String id = b.id(i);
+          boolean enabled = next.contains(id);
+          if (cell.isSelected() == enabled) continue;
+          cell.setSelected(enabled);
+          cell.setTextColor(enabled ? WHITE : INK);
+          cell.setBackground(actionBackground(enabled));
+          cell.setContentDescription(id + " 掌握度 " + b.level(i) + "%" + (enabled ? " 已选" : " 未选"));
+          editors[i].setVisibility(enabled ? View.VISIBLE : View.GONE);
+        }
+      }
+    }
+    Selection selection = new Selection();
     for (int start = 0; start < 46; ) {
       int n = start == 35 || start == 43 ? 3 : 5;
       LinearLayout row = box(true);
@@ -1386,25 +1417,13 @@ public class Main extends Activity {
         int i = start + j;
         String k = b.id(i);
         boolean selected = scope.contains(k);
-        TextView v =
-            action(
-                k,
-                selected,
-                () -> {
-                  String change = selected ? scope.replace(k, "") : scope + k;
-                  if (change.isEmpty()) {
-                    toast("至少保留一个假名");
-                    return;
-                  }
-                  b.set("scope", change);
-                  int y = scroll.getScrollY();
-                  library();
-                  scroll.post(() -> scroll.scrollTo(0, y));
-                });
+        int level = b.level(i);
+        TextView v = cells[i] = action(k, selected, () -> selection.toggle(k));
+        v.setSelected(selected);
         v.setTextSize(21);
         v.setMinHeight(dp(50));
         v.setPadding(0, dp(4), 0, dp(4));
-        v.setContentDescription(k + " 掌握度 " + b.level(i) + "%" + (selected ? " 已选" : " 未选"));
+        v.setContentDescription(k + " 掌握度 " + level + "%" + (selected ? " 已选" : " 未选"));
         android.graphics.drawable.Drawable mark =
             new android.graphics.drawable.Drawable() {
               Paint pen = new Paint(3);
@@ -1413,10 +1432,10 @@ public class Main extends Activity {
                 Rect r = getBounds();
                 pen.setStrokeCap(Paint.Cap.ROUND);
                 pen.setStrokeWidth(dp(2));
-                pen.setColor(selected ? 0xff555555 : 0xffe2e2e2);
+                pen.setColor(v.isSelected() ? 0xff555555 : 0xffe2e2e2);
                 g.drawLine(0, dp(2), r.width(), dp(2), pen);
-                pen.setColor(selected ? WHITE : INK);
-                if (b.level(i) > 0) g.drawLine(0, dp(2), r.width() * b.level(i) / 100f, dp(2), pen);
+                pen.setColor(v.isSelected() ? WHITE : INK);
+                if (level > 0) g.drawLine(0, dp(2), r.width() * level / 100f, dp(2), pen);
               }
 
               public void setAlpha(int alpha) {
@@ -1445,41 +1464,34 @@ public class Main extends Activity {
       start += n;
     }
     gap();
-    pair(
-        "全选",
-        () -> {
-          String s = "";
-          for (int i = 0; i < 46; i++) s += b.id(i);
-          b.set("scope", s);
-          library();
-        },
-        "仅あ行",
-        () -> {
-          b.set("scope", "あいうえお");
-          library();
-        });
+    pair("全选", () -> selection.apply(Kana.ORDER), "仅あ行", () -> selection.apply("あいうえお"));
     gap();
-    button(
-        "查看 " + scope.length() + " 张壁纸",
-        true,
-        () -> {
-          current = b.range("scope").get(0);
-          go(2);
-        });
+    add(preview);
+    space(9);
     int listStart = page.getChildCount();
-    for (int i : b.range("scope"))
-      btn(
-          b.id(i)
-              + "     "
-              + b.word(i)[3]
-              + "    ·    "
-              + b.word(i)[6]
-              + "       "
-              + (b.art(i).isEmpty() ? "纸面" : "有图"),
-          () -> {
-            current = i;
-            edit();
-          });
+    for (int j = 0; j < cells.length; j++) {
+      int i = j;
+      String[] w = b.word(i);
+      TextView link =
+          action(
+              b.id(i)
+                  + "     "
+                  + w[3]
+                  + "    ·    "
+                  + w[6]
+                  + "       "
+                  + (b.art(i).isEmpty() ? "纸面" : "有图"),
+              false,
+              () -> {
+                current = i;
+                edit();
+              });
+      editors[i] = link;
+      link.setVisibility(cells[i].isSelected() ? View.VISIBLE : View.GONE);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+      lp.bottomMargin = dp(9);
+      page.addView(link, lp);
+    }
     fold(listStart, "逐词编辑");
   }
 

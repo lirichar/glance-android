@@ -222,6 +222,64 @@ public class FlowTest {
     }
   }
 
+  TextView findText(View v, String title) {
+    if (v instanceof TextView && ((TextView) v).getText().toString().equals(title))
+      return (TextView) v;
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int j = 0; j < g.getChildCount(); j++) {
+        TextView result = findText(g.getChildAt(j), title);
+        if (result != null) return result;
+      }
+    }
+    return null;
+  }
+
+  @Test
+  public void libraryKeepsPositionEvenBeforeNextFrame() {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      a.go(3);
+      show("scopeTop");
+      a.scroll.scrollTo(0, 152);
+      int y = a.scroll.getScrollY();
+      assertTrue(y > 0);
+      int ticket = a.epoch;
+      TextView item = findText(a.page, "か");
+      assertFalse(item.isSelected());
+      for (int j = 0; j < 9; j++) {
+        item.performClick();
+        assertSame(item, findText(a.page, "か"));
+        assertEquals(j % 2 == 0, item.isSelected());
+        assertEquals(y, a.scroll.getScrollY());
+        assertEquals(ticket, a.epoch);
+      }
+      assertNotNull(findText(a.page, "已选 6 个"));
+      assertNotNull(findText(a.page, "查看 6 张壁纸"));
+      assertTrue(a.scopeKey().contains("か"));
+      tap("全选");
+      assertEquals(46, a.scopeKey().length());
+      assertTrue(findText(a.page, "ん").isSelected());
+      assertEquals(y, a.scroll.getScrollY());
+      tap("仅あ行");
+      assertEquals("あいうえお", a.scopeKey());
+      assertFalse(item.isSelected());
+      assertEquals(y, a.scroll.getScrollY());
+      tap("逐词编辑");
+      LinearLayout links = (LinearLayout) a.page.getChildAt(a.page.getChildCount() - 2);
+      assertTrue(links.isShown());
+      assertFalse(links.getChildAt(5).isShown());
+      item.performClick();
+      assertTrue(links.getChildAt(5).isShown());
+      assertEquals(ticket, a.epoch);
+      for (String id : new String[] {"い", "う", "え", "お", "か", "あ"})
+        findText(a.page, id).performClick();
+      assertEquals("あ", a.scopeKey());
+      assertEquals(y, a.scroll.getScrollY());
+      assertTrue(findText(a.page, "あ").isSelected());
+    }
+  }
+
   @Test
   public void systemKeyboardAndSubmit() {
     try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
