@@ -163,6 +163,7 @@ public class Rotation extends Service {
               prepared = null;
               due = false;
               book.put("last", next);
+              Scenes.mark(book, next, "lock");
               book.set("error", "");
               report(book.id(next) + " · 熄屏信号后 " + latency + " ms 提交，系统已接收");
             }

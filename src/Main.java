@@ -823,6 +823,7 @@ public class Main extends Activity {
             weak.sort((x, y) -> Integer.compare(b.weakness(y), b.weakness(x)));
             begin(weak, 10);
           });
+    entry(2, "场景回忆", "看图想词", () -> new Scenes(this).open());
     entry(6, "专项练习", "听辨 · 配对 · 拼写", this::specialties);
   }
 
@@ -882,6 +883,10 @@ public class Main extends Activity {
 
   void question() {
     Lesson.Task t = lesson.task();
+    if (mode == Scenes.MODE) {
+      new Scenes(this).ask(t);
+      return;
+    }
     if (t.introduce) teach(lesson.questions.indexOf(t.i));
     else askAs(t.i, t.skill);
   }
@@ -1178,7 +1183,11 @@ public class Main extends Activity {
     if (!t.retry && !t.recall) {
       boolean core = Memory.core(m);
       Memory card = b.card(i, m);
-      if (core) {
+      if (m == Scenes.MODE) {
+        Scenes.mark(b, i, "try");
+        if (correct) Scenes.mark(b, i, "right");
+        b.put(Scenes.stat(b, i, "miss"), correct ? 0 : 1);
+      } else if (core) {
         int picked = -1;
         if (!correct)
           for (int j = 0; j < b.words.size(); j++)
@@ -1236,7 +1245,7 @@ public class Main extends Activity {
     String[] w = b.word(i);
     reset("再记一次");
     space(18);
-    if (m == 1 || m == 3) {
+    if (m == 1 || m == 3 || m == Scenes.MODE) {
       heading("正确答案", chosen.isEmpty() ? "" : "刚才选了 " + chosen, null);
       title(w[3] + "   " + w[6]);
       hint(w[4] + "   /   " + w[5]);

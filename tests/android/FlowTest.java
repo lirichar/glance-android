@@ -363,6 +363,30 @@ public class FlowTest {
   }
 
   @Test
+  public void sceneRecallIsIndependent() throws Exception {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      a.b.set("scope", "あいうえお");
+      Scenes.mark(a.b, 1, "lock");
+      a.go(1);
+      tap("场景回忆");
+      tap("开始回忆");
+      assertEquals(1, a.lesson.task().i);
+      flush();
+      show("scene");
+      tap("想不起来");
+      tap("再试一次");
+      tap("犬");
+      advance();
+      assertEquals(0, a.seen(1));
+      assertEquals(1, a.b.num(Scenes.stat(a.b, 1, "try"), 0));
+      assertEquals(1, a.b.num(Scenes.stat(a.b, 1, "miss"), 0));
+      assertEquals(0, a.b.level(1));
+      assertTrue(a.lesson.tasks.get(3).recall);
+    }
+  }
+
+  @Test
   public void systemKeyboardAndSubmit() {
     try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
       a = ctrl.get();

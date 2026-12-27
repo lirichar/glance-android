@@ -414,6 +414,7 @@ class Book {
       if (WallpaperManager.getInstance(book.c).setBitmap(b, null, false, WallpaperManager.FLAG_LOCK)
           == 0) throw new IOException("系统未接受壁纸");
       book.put("last", i);
+      Scenes.mark(book, i, "lock");
       book.set("error", "");
     } finally {
       b.recycle();
