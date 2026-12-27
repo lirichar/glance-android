@@ -30,9 +30,9 @@ final class Gallery {
               + " – "
               + end
               + " 张     "
-              + host.b.id(range.get(i * 15))
+              + host.b.tag(range.get(i * 15))
               + " 至 "
-              + host.b.id(range.get(end - 1));
+              + host.b.tag(range.get(end - 1));
     }
     new AlertDialog.Builder(host)
         .setTitle("选一组导出到相册")
@@ -100,7 +100,8 @@ final class Gallery {
               insert(
                   host.getContentResolver(),
                   album,
-                  String.format(Locale.ROOT, "%02d-", count + 1) + host.b.id(i),
+                  String.format(Locale.ROOT, "%02d-", count + 1)
+                      + (host.b.vocab() ? "word" : host.b.id(i)),
                   host.b.prepare(i));
               final int n = ++count;
               host.ui(() -> bar.setProgress(n));

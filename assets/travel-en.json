@@ -1,0 +1,17 @@
+{
+ "format":"glance.course.v1","id":"travel-en","language":"en-US","version":1,"title":"旅行英语 · 第一天",
+ "items":[
+ {"id":"station","term":"station","meaning":"车站","example":"Let's meet at the station.","translation":"我们在车站见吧。","art":3},
+ {"id":"map","term":"map","meaning":"地图","example":"Can I see the map?","translation":"我能看一下地图吗？","art":16},
+ {"id":"umbrella","term":"umbrella","meaning":"雨伞","example":"Take an umbrella with you.","translation":"带把伞吧。","art":5},
+ {"id":"rain","term":"rain","meaning":"雨","example":"I love the sound of rain.","translation":"我喜欢雨声。","art":0},
+ {"id":"park","term":"park","meaning":"公园","example":"Let's walk through the park.","translation":"我们穿过公园吧。","art":9},
+ {"id":"mountain","term":"mountain","meaning":"山","example":"We climbed the mountain.","translation":"我们登上了山。","art":35},
+ {"id":"water","term":"water","meaning":"水","example":"Could I have some water?","translation":"可以给我一点水吗？","art":31},
+ {"id":"sea","term":"sea","meaning":"海","example":"I can see the sea.","translation":"我能看见海。","art":2},
+ {"id":"boat","term":"boat","meaning":"船","example":"We took a boat to the island.","translation":"我们乘船去了岛上。","art":27},
+ {"id":"tea","term":"tea","meaning":"茶","example":"Two cups of tea, please.","translation":"请来两杯茶。","art":4},
+ {"id":"bread","term":"bread","meaning":"面包","example":"The bread is still warm.","translation":"面包还是热的。","art":45},
+ {"id":"night","term":"night","meaning":"夜晚","example":"The city is beautiful at night.","translation":"这座城市夜里很美。","art":37}
+ ]
+}

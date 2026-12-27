@@ -1,0 +1,81 @@
+{
+  "format": "glance.course.v1",
+  "id": "walk-ja",
+  "title": "日语 · 周末散步",
+  "language": "ja-JP",
+  "version": 1,
+  "items": [
+    {
+      "id": "station",
+      "term": "駅",
+      "reading": "えき",
+      "meaning": "车站",
+      "example": "駅で会いましょう。",
+      "translation": "在车站见吧。",
+      "art": 3
+    },
+    {
+      "id": "map",
+      "term": "地図",
+      "reading": "ちず",
+      "meaning": "地图",
+      "example": "地図を見せてください。",
+      "translation": "请把地图给我看看。",
+      "art": 16
+    },
+    {
+      "id": "rain",
+      "term": "雨",
+      "reading": "あめ",
+      "meaning": "雨",
+      "example": "雨が降ってきました。",
+      "translation": "开始下雨了。",
+      "art": 0
+    },
+    {
+      "id": "umbrella",
+      "term": "傘",
+      "reading": "かさ",
+      "meaning": "伞",
+      "example": "傘を持っていきます。",
+      "translation": "我会带上伞。",
+      "art": 5
+    },
+    {
+      "id": "park",
+      "term": "公園",
+      "reading": "こうえん",
+      "meaning": "公园",
+      "example": "公園を散歩します。",
+      "translation": "在公园散步。",
+      "art": 9
+    },
+    {
+      "id": "dog",
+      "term": "犬",
+      "reading": "いぬ",
+      "meaning": "狗",
+      "example": "小さな犬がいます。",
+      "translation": "有一只小狗。",
+      "art": 1
+    },
+    {
+      "id": "water",
+      "term": "水",
+      "reading": "みず",
+      "meaning": "水",
+      "example": "水をください。",
+      "translation": "请给我水。",
+      "art": 31
+    },
+    {
+      "id": "bread",
+      "term": "パン",
+      "reading": "ぱん",
+      "meaning": "面包",
+      "example": "パンを一つください。",
+      "translation": "请给我一个面包。",
+      "art": 45
+    }
+  ]
+}

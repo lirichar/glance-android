@@ -12,7 +12,8 @@ public class Rotation extends Service {
   static volatile boolean running;
   final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
   final Handler main = new Handler(Looper.getMainLooper());
-  Book book;
+  volatile Book book;
+  volatile boolean reload;
   PowerManager power;
   volatile int generation;
   volatile int mode;
@@ -52,7 +53,14 @@ public class Rotation extends Service {
   final Runnable warm = () -> worker.execute(this::prepare);
   final SharedPreferences.OnSharedPreferenceChangeListener updates =
       (prefs, key) -> {
+        if (key != null && (key.equals("wallCourse") || key.startsWith("pack:"))) {
+          generation++;
+          reload = true;
+          refresh();
+          return;
+        }
         if (key == null
+            || key.startsWith("course:")
             || key.equals("role")
             || key.equals("last")
             || key.startsWith("layout2:")
@@ -78,6 +86,12 @@ public class Rotation extends Service {
   void prepare() {
     if (mode == 0) return;
     try {
+      if (reload || !book.pinned()) {
+        reload = false;
+        book = new Book(this, book.p.getString("wallCourse", Course.KANA));
+        prepared = null;
+        next = -1;
+      }
       java.util.List<Integer> options = book.wallpaperRange("active");
       if (next >= 0
           && (next != book.num("last", -1) || options.size() == 1)
@@ -165,7 +179,7 @@ public class Rotation extends Service {
               book.put("last", next);
               Scenes.mark(book, next, "lock");
               book.set("error", "");
-              report(book.id(next) + " · 熄屏信号后 " + latency + " ms 提交，系统已接收");
+              report(book.tag(next) + " · 熄屏信号后 " + latency + " ms 提交，系统已接收");
             }
             // Refill immediately, without waiting for the next SCREEN_ON.
             prepare();
@@ -185,7 +199,7 @@ public class Rotation extends Service {
   public int onStartCommand(Intent intent, int flags, int start) {
     generation++;
     if (book == null) {
-      book = new Book(this);
+      book = new Book(this, getSharedPreferences("book", 0).getString("wallCourse", Course.KANA));
       power = getSystemService(PowerManager.class);
     }
     mode = book.num("mode", 0);

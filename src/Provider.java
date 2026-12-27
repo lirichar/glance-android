@@ -120,7 +120,13 @@ class Provider {
   JSONObject sentence(int i) throws Exception {
     String[] a = b.word(i);
     String text =
-        "给日语初学者写一句包含「" + a[3] + "」的简单日语例句及中文翻译，适合画成插图。只返回 JSON 对象，字段 jp 和 cn，分别不超过 16 个字。";
+        "给"
+            + b.language()
+            + " 初学者写一句包含「"
+            + a[3]
+            + "」的简单例句（"
+            + b.language()
+            + "）及中文翻译，适合画成插图。只返回 JSON 对象，字段 jp 和 cn，分别不超过 16 个字。";
     JSONObject res =
         call(
             "chat",

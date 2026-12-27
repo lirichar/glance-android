@@ -169,6 +169,7 @@ public class Main extends Activity {
   EditText input(String name, String value) {
     hint(name);
     EditText e = new EditText(this);
+    e.setContentDescription(name);
     e.setText(value);
     e.setTextSize(16);
     e.setTextColor(INK);
@@ -317,16 +318,26 @@ public class Main extends Activity {
     current = b.num("last", 0);
     if (!b.range("scope").contains(current)) current = b.range("scope").get(0);
     Reminder.schedule(this);
-    if (state != null && state.getBoolean("wall")) {
-      current = state.getInt("word", current);
+    if (state != null
+        && state.getBoolean("wall")
+        && b.courseId.equals(state.getString("courseId"))) {
+      int saved = state.getInt("word", current);
+      if (saved >= 0 && saved < b.words.size()) current = saved;
       go(2);
-    } else go(0);
+    } else if (b.vocab() && b.num("openLibraryPage", -1) >= 0) {
+      tab = 3;
+      Courses courses = new Courses(this);
+      courses.page = b.num("openLibraryPage", 0);
+      courses.library();
+    } else go(b.p.getBoolean("openCourse", false) ? 1 : 0);
+    b.p.edit().remove("openCourse").remove("openLibraryPage").apply();
   }
 
   protected void onSaveInstanceState(Bundle state) {
     super.onSaveInstanceState(state);
     state.putInt("wallOffset", onWall ? scroll.getScrollY() : wallOffset);
     state.putBoolean("wall", onWall);
+    state.putString("courseId", b.courseId);
     state.putInt("word", current);
   }
 
@@ -625,7 +636,7 @@ public class Main extends Activity {
     hairline();
     space(8);
     heading(
-        "今日一词",
+        b.vocab() ? b.title() : "今日一词",
         "换一词",
         () -> {
           List<Integer> list = b.range("scope");
@@ -633,17 +644,18 @@ public class Main extends Activity {
           home();
         });
     String[] a = b.word(current);
-    feature(a);
+    if (b.vocab()) new WordQuiz(this).feature(current);
+    else feature(a);
     space(6);
     heading(a[3] + (a[3].equals(a[6]) ? "" : "  ·  " + a[6]), "听单词", () -> voice.play(current, 4));
-    hint(a[4] + "   /   " + b.kana(current) + "   /   " + a[5]);
+    if (!b.reading(current).isEmpty()) hint(b.reading(current));
     TextView sentence = label(a[7], 16, INK);
     sentence.setCompoundDrawables(null, null, icon(6, INK, 18), null);
     sentence.setMinHeight(dp(44));
     sentence.setOnClickListener(v -> voice.play(current, 7));
     sentence.setContentDescription(a[7] + "，点按听例句");
-    add(sentence);
-    hint(a[8]);
+    if (!a[7].isEmpty()) add(sentence);
+    if (!a[8].isEmpty()) hint(a[8]);
     entry(2, "预览这张锁屏", "", () -> openWall(current));
   }
 
@@ -654,6 +666,7 @@ public class Main extends Activity {
   }
 
   String scopeKey() {
+    if (b.vocab()) return b.get("scope", b.all());
     StringBuilder result = new StringBuilder();
     for (int i : b.range("scope")) result.append(b.id(i));
     return result.toString();
@@ -666,7 +679,7 @@ public class Main extends Activity {
   void checkpoint() {
     if (mode >= 0) return;
     String key = mode == -2 ? "pendingReview" : "pendingNew";
-    b.p.edit().putString(key, lesson.save(b)).remove(key + "Step").apply();
+    b.p.edit().putString(b.key(key), lesson.save(b)).remove(b.key(key) + "Step").apply();
   }
 
   List<Integer> mistakes() {
@@ -678,6 +691,10 @@ public class Main extends Activity {
   }
 
   void notebook() {
+    if (b.vocab()) {
+      new Courses(this).mistakes();
+      return;
+    }
     reset("REVIEW");
     title("错题本");
     List<Integer> wrong = mistakes();
@@ -712,14 +729,14 @@ public class Main extends Activity {
       List<Integer> available = candidates(old);
       if (saved == null && (done(old) || available.isEmpty())) continue;
       List<Integer> targets = saved == null ? available : saved.questions;
-      int count = Math.min(old ? ReviewPlan.LIMIT : 5, targets.size());
+      int count = Math.min(old && !b.vocab() ? ReviewPlan.LIMIT : 5, targets.size());
       StringBuilder sample = new StringBuilder();
       for (int j = 0; j < count; j++) sample.append(b.id(targets.get(j)));
-      String name = (saved == null ? "" : "继续") + (old ? "到期复习" : "假名新课");
+      String name = (saved == null ? "" : "继续") + (old ? "到期复习" : b.vocab() ? "学习新词" : "假名新课");
       String note =
           saved != null
               ? saved.basePosition() + " / " + saved.baseCount() + " 题已答"
-              : old ? count + " 个" : sample.toString();
+              : old || b.vocab() ? count + " 个" : sample.toString();
       TextView task = action(name + "      " + note, first, () -> start(old));
       task.setTextSize(17);
       task.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -732,7 +749,7 @@ public class Main extends Activity {
     }
     if (first) {
       if (b.day().equals(b.get("done", ""))) entry(1, "今日已完成", "自由练习", () -> go(1));
-      else entry(3, "选择新假名", "调整范围", () -> go(3));
+      else entry(3, b.vocab() ? "选择新词" : "选择新假名", "调整范围", () -> go(3));
     }
   }
 
@@ -767,6 +784,10 @@ public class Main extends Activity {
   }
 
   void study() {
+    if (b.vocab()) {
+      new Courses(this).study();
+      return;
+    }
     reset("课程");
     primary = true;
     int known = 0, introduced = 0;
@@ -780,6 +801,7 @@ public class Main extends Activity {
     meter(introduced, 46);
     space(12);
     String range = scopeKey();
+    entry(3, "切换课程", "课程包与个人词库", () -> new Courses(this).open());
     entry(3, "词库与学习范围", range.length() <= 8 ? range : range.length() + " 个假名", () -> go(3));
     entry(3, "假名手册", "查字 · 描写", kanaPage::chart);
     entry(8, "错题本", mistakes().size() + " 个", this::notebook);
@@ -885,6 +907,10 @@ public class Main extends Activity {
     Lesson.Task t = lesson.task();
     if (mode == Scenes.MODE) {
       new Scenes(this).ask(t);
+      return;
+    }
+    if (b.vocab()) {
+      new WordQuiz(this).ask(t);
       return;
     }
     if (t.introduce) teach(lesson.questions.indexOf(t.i));
@@ -1190,11 +1216,12 @@ public class Main extends Activity {
       } else if (core) {
         int picked = -1;
         if (!correct)
-          for (int j = 0; j < b.words.size(); j++)
-            if (b.word(j)[Memory.COLUMN[m]].equals(chosen)) {
-              picked = j;
-              break;
-            }
+          if (!b.vocab())
+            for (int j = 0; j < b.words.size(); j++)
+              if (b.word(j)[Memory.COLUMN[m]].equals(chosen)) {
+                picked = j;
+                break;
+              }
         card.review(correct, b.today(), mode == -1, picked);
         if (card.last != 0) b.set("fs" + m + k, card.save());
         if (seen(i) == 0) b.set("first" + k, b.day());
@@ -1245,12 +1272,12 @@ public class Main extends Activity {
     String[] w = b.word(i);
     reset("再记一次");
     space(18);
-    if (m == 1 || m == 3 || m == Scenes.MODE) {
+    if (b.vocab() || m == 1 || m == 3 || m == Scenes.MODE) {
       heading("正确答案", chosen.isEmpty() ? "" : "刚才选了 " + chosen, null);
       title(w[3] + "   " + w[6]);
-      hint(w[4] + "   /   " + w[5]);
-      text(w[7]);
-      hint(w[8]);
+      if (!b.reading(i).isEmpty()) hint(b.reading(i));
+      if (!w[7].isEmpty()) text(w[7]);
+      if (!w[8].isEmpty()) hint(w[8]);
       btn("听单词", () -> voice.play(i, 4));
       if (!lesson.quiet) voice.play(i, 4);
     } else {
@@ -1327,8 +1354,8 @@ public class Main extends Activity {
     if (lesson.errors.isEmpty() && mode < 0) {
       hint(
           mode == -1
-              ? "已认识 " + lesson.questions.size() + " 个假名，明天再独立回想。"
-              : "复习了 " + lesson.questions.size() + " 个假名。");
+              ? "已认识 " + lesson.questions.size() + (b.vocab() ? " 个词，明天再独立回想。" : " 个假名，明天再独立回想。")
+              : "复习了 " + lesson.questions.size() + (b.vocab() ? " 个词。" : " 个假名。"));
     }
     gap();
     if (mode < 0 && b.day().equals(b.get("done", ""))) hint("✓  今日已打卡");
@@ -1346,8 +1373,8 @@ public class Main extends Activity {
         String[] w = b.word(j);
         entry(
             2,
-            w[0] + "    " + w[1] + "    " + w[2],
-            w[3],
+            b.vocab() ? w[3] : w[0] + "    " + w[1] + "    " + w[2],
+            b.vocab() ? w[6] : w[3],
             () -> {
               openWall(j);
               backPage =
@@ -1383,6 +1410,10 @@ public class Main extends Activity {
   }
 
   void library() {
+    if (b.vocab()) {
+      new Courses(this).library();
+      return;
+    }
     reset("课程    /    词库");
     backPage = () -> go(1);
     int learned = 0;
@@ -1527,11 +1558,15 @@ public class Main extends Activity {
   TextView wallTitle, layoutInfo, clockInfo, hintChoice;
   static final String[] HINTS = {"完整提示", "只看日文", "纯插画", "随掌握度变化"};
 
+  String[] hints() {
+    return b.vocab() ? new String[] {"完整提示", "只看原文", "纯插画", "随掌握度变化"} : HINTS;
+  }
+
   void chooseHints() {
     new AlertDialog.Builder(this)
         .setTitle("全部壁纸的学习提示")
         .setSingleChoiceItems(
-            HINTS,
+            hints(),
             b.num("studyHints", 0),
             (dialog, which) -> {
               b.put("studyHints", which);
@@ -1545,8 +1580,10 @@ public class Main extends Activity {
             (d, w) ->
                 new AlertDialog.Builder(this)
                     .setMessage(
-                        "选择随掌握度变化后，巩固 3 个方向时隐藏中文和罗马音，全部 6"
-                            + " 个方向巩固后只保留插画。有待纠正的方向或没有插画时显示完整提示。不会修改已保存的排版。")
+                        b.vocab()
+                            ? "巩固一个方向后隐藏翻译，两个方向都巩固后只留插画。待纠正或没有插画时保留完整提示。"
+                            : "选择随掌握度变化后，巩固 3 个方向时隐藏中文和罗马音，全部 6"
+                                + " 个方向巩固后只保留插画。有待纠正的方向或没有插画时显示完整提示。不会修改已保存的排版。")
                     .setPositiveButton("返回", (a, z) -> chooseHints())
                     .show())
         .show();
@@ -1597,7 +1634,7 @@ public class Main extends Activity {
       wallTitle.setTextSize(hidden ? 17 : 19);
       hintChoice.setText(
           "学习提示     "
-              + (paper ? "纸面 · 完整提示" : (setting == Caption.AUTO ? "自动 · " : "") + HINTS[shown]));
+              + (paper ? "纸面 · 完整提示" : (setting == Caption.AUTO ? "自动 · " : "") + hints()[shown]));
     }
     displayStyle(p.style);
     layoutInfo.setText(
@@ -1655,6 +1692,7 @@ public class Main extends Activity {
   }
 
   String wordTitle() {
+    if (b.vocab()) return b.tag(current);
     return b.id(current) + "   " + b.word(current)[3] + "   /   " + b.word(current)[5];
   }
 
@@ -1663,10 +1701,8 @@ public class Main extends Activity {
     String answer = w[3] + (w[3].equals(w[6]) ? "" : "  ·  " + w[6]);
     AlertDialog dialog =
         new AlertDialog.Builder(this)
-            .setTitle(w[0] + "   " + w[1] + "    " + w[2])
-            .setMessage(
-                answer + "\n" + w[4] + "  /  " + b.kana(i) + "  /  " + w[5] + "\n\n" + w[7] + "\n"
-                    + w[8])
+            .setTitle(b.vocab() ? b.title() : w[0] + "   " + w[1] + "    " + w[2])
+            .setMessage(answer + "\n" + b.reading(i) + "\n\n" + w[7] + "\n" + w[8])
             .setNeutralButton("听单词", null)
             .setNegativeButton("听例句", null)
             .setPositiveButton("收起", null)
@@ -1674,7 +1710,9 @@ public class Main extends Activity {
     dialog.setOnDismissListener(d -> voice.stop());
     dialog.show();
     dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v -> voice.play(i, 4));
-    dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v -> voice.play(i, 7));
+    if (w[7].isEmpty()) dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setVisibility(View.GONE);
+    else
+      dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v -> voice.play(i, 7));
   }
 
   void next(int delta) {
@@ -1758,7 +1796,10 @@ public class Main extends Activity {
                     })));
     cell(apply, action("锁屏轮换", true, this::rotation));
     entry(
-        2, "按进度推荐", b.num("smartWalls", 0) == 0 ? "查看推荐" : "使用中", () -> new PickPage(this).open());
+        2,
+        "按进度推荐",
+        !b.pinned() || b.num("smartWalls", 0) == 0 ? "查看推荐" : "使用中",
+        () -> new PickPage(this).open());
     hintChoice = label("学习提示", 15, INK);
     hintChoice.setGravity(Gravity.CENTER_VERTICAL);
     hintChoice.setMinHeight(dp(48));
@@ -1788,7 +1829,7 @@ public class Main extends Activity {
       entry(
           2,
           "三星相册轮换",
-          b.num("fixed", 0) == 1 ? "固定 15 张 · 同步中" : "固定 15 张 / 导出",
+          b.num("fixed", 0) == 1 ? b.pinned() ? "固定 15 张 · 同步中" : "其他课程同步中" : "固定 15 张 / 导出",
           () -> FixedAlbum.menu(this));
       if (!b.get("fixedError", "").isEmpty()) hint(b.get("fixedError", ""));
     }
@@ -1890,8 +1931,8 @@ public class Main extends Activity {
         || Rotation.running
         || b.num("mode", 0) <= 0
         || b.num("fixed", 0) != 0
-        || b.get("active", "").isEmpty()
-        || b.range("active").isEmpty()) return;
+        || b.wallBook().get("active", "").isEmpty()
+        || b.wallBook().range("active").isEmpty()) return;
     try {
       startForegroundService(new Intent(this, Rotation.class));
       restartingRotation = true;
@@ -1923,9 +1964,11 @@ public class Main extends Activity {
   String rotationStatus() {
     if (b.num("mode", 0) != 0 && !Rotation.running)
       return restartingRotation ? "正在恢复轮换…" : "轮换未运行，点「锁屏轮换」重新开启。";
+    if (b.num("mode", 0) != 0 && !b.pinned())
+      return "正在轮换 · " + b.wallBook().title() + "。点锁屏轮换可改用本课。";
     if (b.num("mode", 0) != 0 && b.num("smartWalls", 0) != 0) {
       StringBuilder ids = new StringBuilder();
-      for (int i : b.wallpaperRange("active")) ids.append(b.id(i));
+      for (int i : b.wallpaperRange("active")) ids.append(b.tag(i)).append(b.vocab() ? "  " : "");
       return "推荐轮换    "
           + ids
           + (b.get("rotationResult", "").isEmpty() ? "" : "\n" + b.get("rotationResult", ""));
@@ -1933,7 +1976,9 @@ public class Main extends Activity {
     return b.num("mode", 0) == 0
         ? "自动轮换已关闭"
         : "正在轮换    "
-            + b.get("active", "")
+            + (b.vocab()
+                ? b.title() + " · " + b.range("active").size() + " 张"
+                : b.get("active", ""))
             + (b.range("active").size() == 1 ? "\n仅选了 1 张，扩大范围后重新开启轮换。" : "")
             + (b.get("rotationResult", "").isEmpty() ? "" : "\n" + b.get("rotationResult", ""))
             + (b.range("active").equals(b.range("scope")) ? "" : "\n范围已更改，请重新开启轮换以应用。");
@@ -1948,20 +1993,24 @@ public class Main extends Activity {
   }
 
   void chooseRotation() {
+
     new AlertDialog.Builder(this)
         .setTitle("自动轮换 · 仅在熄屏后更换")
         .setItems(
             new String[] {"每次熄屏 · 确认后立即提交", "满 15 分钟", "满 1 小时", "满 6 小时", "满 24 小时", "关闭轮换"},
-            (d, j) -> rotate(new int[] {1, 15, 60, 360, 1440, 0}[j]))
+            (d, j) -> {
+              if (!b.pinned() && j != 5) b.put("smartWalls", 0);
+              rotate(new int[] {1, 15, 60, 360, 1440, 0}[j]);
+            })
         .show();
   }
 
   void rotate(int m) {
-    boolean starting = b.num("mode", 0) == 0;
+    boolean starting = b.num("mode", 0) == 0 || !b.pinned();
     b.put("mode", m);
     Intent intent = new Intent(this, Rotation.class);
     if (m == 0) {
-      b.put("smartWalls", 0);
+      b.wallBook().put("smartWalls", 0);
       stopService(intent);
     } else {
       permission();
@@ -1969,6 +2018,7 @@ public class Main extends Activity {
           || b.num("smartWalls", 0) == 0
           || b.get("active", "").isEmpty()
           || b.num("fixed", 0) == 1) b.set("active", b.get("scope", "あいうえお"));
+      b.set("wallCourse", b.courseId);
       try {
         b.set("error", "");
         b.set("rotationResult", "");
@@ -1996,9 +2046,9 @@ public class Main extends Activity {
     int i = current;
     String k = b.id(i);
     String[] a = b.word(i);
-    reset("EDIT    /    " + k);
+    reset("EDIT    /    " + b.tag(i));
     title(a[3].equals(a[6]) ? a[3] : a[3] + "   ·   " + a[6]);
-    hint(a[4] + "   /   " + b.kana(i) + "    " + a[5]);
+    if (!b.reading(i).isEmpty()) hint(b.reading(i));
     preview();
     gap();
     pair("导入插图", () -> pick(10), "生成插图", () -> generate(Collections.singletonList(i)));
@@ -2009,14 +2059,14 @@ public class Main extends Activity {
           b.set(b.artKey(b.role(), i), "");
           edit();
         });
-    if (!Club.sample(b.role(), i).isEmpty())
+    if (!b.sample(b.role(), i).isEmpty())
       btn(
           "恢复当前角色内置插画",
           () -> {
-            b.set(b.artKey(b.role(), i), Club.sample(b.role(), i));
+            b.set(b.artKey(b.role(), i), b.sample(b.role(), i));
             edit();
           });
-    EditText jp = input("日语例句", a[7]), cn = input("中文翻译", a[8]);
+    EditText jp = input(b.vocab() ? "例句" : "日语例句", a[7]), cn = input("中文翻译", a[8]);
     EditText scene = input("绘画场景（留空跟随例句）", b.get("scene" + k, ""));
     gap();
     btn(
@@ -2042,11 +2092,10 @@ public class Main extends Activity {
         "保存修改",
         true,
         () -> {
-          if (val(jp).isEmpty()
-              || val(cn).isEmpty()
-              || val(jp).length() > 30
-              || val(cn).length() > 30) {
-            toast("例句和翻译需为 1 至 30 字");
+          if (!b.vocab() && (val(jp).isEmpty() || val(cn).isEmpty())
+              || val(jp).length() > (b.vocab() ? 180 : 30)
+              || val(cn).length() > (b.vocab() ? 180 : 30)) {
+            toast(b.vocab() ? "例句及翻译各限 180 字" : "例句和翻译需为 1 至 30 字");
             return;
           }
           b.set("jp" + k, val(jp));
@@ -2109,7 +2158,7 @@ public class Main extends Activity {
         String desc =
             group == 3
                 ? (name.equals("rain") ? "雨衣" : ("自选 " + j))
-                : b.id(j) + " · " + b.word(j)[3];
+                : b.vocab() ? "插画 " + (j + 1) : b.id(j) + " · " + b.word(j)[3];
         ImageView img = new ImageView(this);
         img.setContentDescription(desc);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -2160,7 +2209,7 @@ public class Main extends Activity {
           }
         });
     String links = "";
-    for (int i = 0; i < 46; i++) if (name.equals(b.art(i))) links += b.id(i);
+    for (int i = 0; i < b.words.size(); i++) if (name.equals(b.art(i))) links += b.tag(i) + " ";
     hint(links.isEmpty() ? "尚未关联到当前伙伴" : b.role() + " · 已关联 " + links);
     pair(
         "关联到「" + b.word(current)[3] + "」",
@@ -2270,7 +2319,7 @@ public class Main extends Activity {
                           for (int i : list) {
                             if (stop || Thread.currentThread().isInterrupted()) break;
                             String[] a = b.word(i);
-                            String scene = b.get("scene" + a[0], "");
+                            String scene = b.get("scene" + b.id(i), "");
                             if (scene.isEmpty()) scene = a[6] + "主题的日常场景";
                             try {
                               String name =
@@ -2339,11 +2388,11 @@ public class Main extends Activity {
         params.setMargins(dp(2), 0, dp(2), 0);
         row.addView(img, params);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        img.setContentDescription(name + " · " + b.word(k)[3]);
+        img.setContentDescription(name + " · 样图 " + (k + 1));
         img.setOnClickListener(
             v -> {
               b.set("role", name);
-              current = idx;
+              current = b.vocab() ? b.range("scope").get(0) : idx;
               go(2);
             });
         int ticket = epoch;
@@ -2494,32 +2543,34 @@ public class Main extends Activity {
     space(20);
     fold(engines, "模型接口");
     heading("学习与数据", "", null);
-    entry(
-        6,
-        "日语发音",
-        "真人假名 · 试听",
-        () -> {
-          String[] items = {
-            "あ   a", "し   shi", "つ   tsu", "ふ   fu", "り   ri", "ん   n", "录音来源 · Linkup Nippon"
-          };
-          new AlertDialog.Builder(this)
-              .setTitle("五十音录音 · Kaori sensei")
-              .setItems(
-                  items,
-                  (d, j) -> {
-                    if (j < 6) voice.play(new int[] {0, 11, 17, 27, 39, 45}[j], 0);
-                    else
-                      try {
-                        startActivity(
-                            new Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse("https://linkupnippon.com/table-of-hiragana/")));
-                      } catch (ActivityNotFoundException ex) {
-                        toast("linkupnippon.com/table-of-hiragana/");
-                      }
-                  })
-              .show();
-        });
+    if (b.vocab()) entry(6, "系统发音", b.language(), () -> voice.play(current, 4));
+    else
+      entry(
+          6,
+          "日语发音",
+          "真人假名 · 试听",
+          () -> {
+            String[] items = {
+              "あ   a", "し   shi", "つ   tsu", "ふ   fu", "り   ri", "ん   n", "录音来源 · Linkup Nippon"
+            };
+            new AlertDialog.Builder(this)
+                .setTitle("五十音录音 · Kaori sensei")
+                .setItems(
+                    items,
+                    (d, j) -> {
+                      if (j < 6) voice.play(new int[] {0, 11, 17, 27, 39, 45}[j], 0);
+                      else
+                        try {
+                          startActivity(
+                              new Intent(
+                                  Intent.ACTION_VIEW,
+                                  Uri.parse("https://linkupnippon.com/table-of-hiragana/")));
+                        } catch (ActivityNotFoundException ex) {
+                          toast("linkupnippon.com/table-of-hiragana/");
+                        }
+                    })
+                .show();
+          });
     int min = b.num("alarm", -1);
     entry(
         11,
@@ -2551,7 +2602,7 @@ public class Main extends Activity {
     entry(7, "近七天记录", "", this::history);
     space(10);
     int dataStart = page.getChildCount();
-    hint("包含进度、范围、例句和绘画场景，不含密钥、角色与图片。");
+    hint("此处备份五十音进度、范围、例句、绘画场景和全局打卡。其他课程请在「切换课程」中导出教材，暂不包含其学习进度。");
     pair("导出备份", () -> export(false), "合并导入", () -> confirm("同名记录将被导入内容覆盖。", () -> pick(12)));
     fold(dataStart, "备份与导入");
   }
@@ -2560,7 +2611,7 @@ public class Main extends Activity {
     startActivityForResult(
         new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(code == 12 ? "application/json" : "image/*"),
+            .setType(code == 30 ? "*/*" : code == 12 ? "application/json" : "image/*"),
         code);
   }
 
@@ -2570,7 +2621,9 @@ public class Main extends Activity {
             .setType(pic ? "image/jpeg" : "application/json")
             .putExtra(
                 Intent.EXTRA_TITLE,
-                pic ? "Glance-" + b.id(current) + ".jpg" : "Glance-" + b.day() + ".json"),
+                pic
+                    ? "Glance-" + (b.vocab() ? String.valueOf(current + 1) : b.id(current)) + ".jpg"
+                    : "Glance-" + b.day() + ".json"),
         pic ? 13 : 14);
   }
 
@@ -2589,6 +2642,10 @@ public class Main extends Activity {
     super.onActivityResult(code, status, data);
     if (status != RESULT_OK || data == null) return;
     Uri uri = data.getData();
+    if (code == 30 || code == 31) {
+      new Courses(this).document(code, uri);
+      return;
+    }
     int i = current;
     String role = b.role();
     work(
@@ -2635,7 +2692,8 @@ public class Main extends Activity {
                   if (v.length() > 2000) throw new IOException();
                   if (k.equals("scope")) {
                     String clean = "";
-                    for (int j = 0; j < 46; j++) if (v.contains(b.id(j))) clean += b.id(j);
+                    for (int j = 0; j < 46; j++)
+                      if (v.indexOf(Kana.ORDER.charAt(j)) >= 0) clean += Kana.ORDER.charAt(j);
                     if (clean.isEmpty()) throw new IOException();
                     v = clean;
                   }

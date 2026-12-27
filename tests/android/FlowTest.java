@@ -40,14 +40,22 @@ public class FlowTest {
   }
 
   boolean click(View v, String label) {
-    if (v instanceof TextView && ((TextView) v).getText().toString().startsWith(label)) {
+    return click(v, label, false);
+  }
+
+  boolean click(View v, String label, boolean exact) {
+    if (v instanceof TextView
+        && (exact
+            ? ((TextView) v).getText().toString().equals(label)
+            : ((TextView) v).getText().toString().startsWith(label))) {
       if (v.isClickable()) return v.performClick();
       if (v.getParent() instanceof View && ((View) v.getParent()).isClickable())
         return ((View) v.getParent()).performClick();
     }
     if (v instanceof ViewGroup) {
       ViewGroup g = (ViewGroup) v;
-      for (int j = 0; j < g.getChildCount(); j++) if (click(g.getChildAt(j), label)) return true;
+      for (int j = 0; j < g.getChildCount(); j++)
+        if (click(g.getChildAt(j), label, exact)) return true;
     }
     return false;
   }
@@ -376,6 +384,7 @@ public class FlowTest {
       show("scene");
       tap("想不起来");
       tap("再试一次");
+      flush();
       tap("犬");
       advance();
       assertEquals(0, a.seen(1));
@@ -408,6 +417,180 @@ public class FlowTest {
       assertEquals(0, new Journal(a).count());
       a.b.put("sessions:" + a.b.role(), 10);
       assertEquals(3, new Journal(a).count());
+    }
+  }
+
+  @Test
+  public void travelCourseAndResume() throws Exception {
+    Book original = new Book(RuntimeEnvironment.getApplication());
+    original.set("scope", "あいう");
+    original.set("active", "しす");
+    original.set("studying", Course.ENGLISH);
+    original.put("seenあ", 4);
+    original.set("pendingNew", "preserve");
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      Book b = a.b;
+      assertTrue(b.vocab());
+      assertEquals(12, b.range("scope").size());
+      assertEquals("station", b.tag(0));
+      assertEquals("しす", b.wallBook().get("active", ""));
+      flush();
+      show("englishHome");
+      a.go(1);
+      show("englishStudy");
+      tap("切换课程");
+      show("packs");
+      a.onBackPressed();
+      tap("词库与学习范围");
+      show("englishLibrary");
+      tap("station");
+      flush();
+      show("englishDetail");
+      tap("预览锁屏");
+      flush();
+      show("englishWall");
+      a.go(0);
+      a.start(false);
+      flush();
+      show("wordTeach");
+      tap("开始答题");
+      show("wordQuiz");
+      tap("车站");
+      advance();
+      assertEquals(9, a.activeMode);
+      a.answer(0, false, 9, "park");
+      assertEquals(1, b.retries(0) > 0 ? 1 : 0);
+      assertEquals(0, b.level(0));
+      a.go(0);
+      tap("继续");
+      assertTrue(a.lesson.task().retry);
+      tap("station");
+      advance();
+      assertEquals(1, a.lesson.task().i);
+      assertEquals(1, a.lesson.errors.size());
+      assertEquals(4, original.num("seenあ", 0));
+      assertEquals("preserve", original.get("pendingNew", ""));
+      assertEquals("あいう", original.get("scope", ""));
+      while (a.quiz) {
+        if (a.lesson.task().introduce) tap("开始答题");
+        int i = a.lesson.task().i;
+        String option = b.word(i)[a.activeMode == 2 ? 6 : 3];
+        assertTrue(option + " " + i + " " + a.activeMode, click(a.page, option, true));
+        advance();
+      }
+      assertTrue(a.done(false));
+      assertEquals("", original.get("new", ""));
+      assertEquals(1, b.num("days", 0));
+      assertEquals(0, b.level(0));
+      b.set("first" + b.id(0), "2020-01-01");
+      b.set("scope", b.id(0));
+      a.start(true);
+      assertEquals(2, a.activeMode);
+      a.answer(0, true, 2, "车站");
+      advance();
+      assertEquals(25, b.level(0));
+      assertEquals(0, original.level(0));
+      assertFalse(b.get("active", "").equals("しす"));
+      a.go(2);
+      flush();
+      tap("按进度推荐");
+      flush();
+      show("englishPicks");
+    }
+  }
+
+  Course example(int version, String... ids) throws Exception {
+    org.json.JSONArray items = new org.json.JSONArray();
+    for (String s : ids)
+      items.put(
+          new org.json.JSONObject()
+              .put("id", s)
+              .put("term", "word " + s)
+              .put("meaning", "释义 " + s)
+              .put("example", "Example " + version));
+    return new Course(
+        new org.json.JSONObject()
+            .put("format", Course.FORMAT)
+            .put("id", "demo")
+            .put("version", version)
+            .put("language", "en")
+            .put("title", "个人词库")
+            .put("items", items));
+  }
+
+  @Test
+  public void courseUpgradePreservesWordIdentity() throws Exception {
+    var ctx = RuntimeEnvironment.getApplication();
+    Course first = example(1, "a", "ab", "c");
+    first.install(ctx, null, false);
+    Book old = new Book(ctx, "demo");
+    old.set("scope", old.id(1));
+    old.set("active", old.id(1));
+    old.put("last", 1);
+    old.put("seen" + old.id(1), 9);
+    old.set(old.artKey(old.role(), 1), "rain");
+    old.savePlacement(1, new Placement(37, 10));
+    Memory m = new Memory();
+    m.review(true, old.today() - 4, false, -1);
+    m.review(true, old.today(), false, -1);
+    old.set("fs2" + old.id(1), m.save());
+    old.put("studyHints", Caption.AUTO);
+    assertEquals(Caption.JAPANESE, old.captionMode(1));
+    old.set("fs9" + old.id(1), m.save());
+    assertEquals(Caption.SCENE, old.captionMode(1));
+    Course second = example(2, "ab", "z", "a");
+    second.install(ctx, first, false);
+    Book now = new Book(ctx, "demo");
+    assertEquals("Example 2", now.word(0)[7]);
+    assertEquals(9, now.num("seen" + now.id(0), 0));
+    assertEquals(100, now.level(0));
+    assertEquals(0, now.level(2));
+    assertEquals("rain", now.art(0));
+    assertEquals(37, now.placement(0).top);
+    assertEquals(0, now.num("last", -1));
+    assertEquals(java.util.Arrays.asList(0), now.range("scope"));
+    assertEquals(java.util.Arrays.asList(0), now.range("active"));
+    assertThrows(Exception.class, () -> first.install(ctx, second, false));
+    assertThrows(Exception.class, () -> example(3, "dup", "dup"));
+    assertThrows(Exception.class, () -> example(3, "../escape"));
+    assertThrows(Exception.class, () -> example(3));
+    assertEquals(2, Course.load(ctx, "demo").version);
+    Course third = example(3, "z");
+    third.install(ctx, second, false);
+    assertEquals(1, new Book(ctx, "demo").range("active").size());
+  }
+
+  @Test
+  public void personalOneWord() throws Exception {
+    var ctx = RuntimeEnvironment.getApplication();
+    Course c = example(1, "one");
+    c.install(ctx, null, true);
+    new Book(ctx).set("studying", "demo");
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      a.start(false);
+      tap("开始答题");
+      tap("揭晓答案");
+      tap("想起来了");
+      advance();
+      tap("揭晓答案");
+      tap("想起来了");
+      advance();
+      assertTrue(a.done(false));
+      assertEquals(0, a.b.level(0));
+      a.openWall(0);
+      flush();
+      show("personalWall");
+      a.gallery();
+      a.go(3);
+      tap("添加单词");
+      show("personalAdd");
+      a.go(1);
+      tap("场景回忆");
+      tap("去配图");
+      flush();
+      assertEquals(0, a.previewView.index);
     }
   }
 
@@ -678,5 +861,122 @@ public class FlowTest {
       tap("模型接口");
       tap("备份与导入");
     }
+  }
+
+  android.app.AlertDialog importWalk(int version) throws Exception {
+    java.io.File f =
+        new java.io.File("../../docs/courses/walk-ja-v" + version + ".json").getCanonicalFile();
+    assertTrue(f.getPath(), f.isFile());
+    a.onActivityResult(
+        30, Main.RESULT_OK, new android.content.Intent().setData(android.net.Uri.fromFile(f)));
+    flush();
+    var d = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+    assertNotNull(d);
+    assertTrue(d.isShowing());
+    return d;
+  }
+
+  @Test
+  public void documentImportUpdateAndExport() throws Exception {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      a.b.set("scope", "あい");
+      a.go(1);
+      tap("切换课程");
+      importWalk(1).getButton(-1).performClick();
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      a = ctrl.get();
+      flush();
+      a = ctrl.get();
+      assertEquals("walk-ja", a.b.courseId);
+      assertEquals(8, a.b.range("scope").size());
+      a.b.put("seen" + a.b.id(0), 5);
+      a.b.set("scope", a.b.id(0));
+      a.b.set("jp" + a.b.id(0), "駅に行きます。");
+      importWalk(2).getButton(-2).performClick();
+      flush();
+      assertEquals(1, Course.load(a, "walk-ja").version);
+      importWalk(2).getButton(-1).performClick();
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      a = ctrl.get();
+      flush();
+      a = ctrl.get();
+      assertEquals(2, Course.load(a, "walk-ja").version);
+      assertEquals(10, a.b.words.size());
+      assertEquals(5, a.seen(2));
+      assertEquals(java.util.List.of(2), a.b.range("scope"));
+      java.io.File copy = new java.io.File(a.getCacheDir(), "exported.json");
+      a.onActivityResult(
+          31, Main.RESULT_OK, new android.content.Intent().setData(android.net.Uri.fromFile(copy)));
+      flush();
+      try (var stream = new java.io.FileInputStream(copy)) {
+        Course c = Course.parse(stream);
+        assertEquals(2, c.version);
+        assertEquals("駅に行きます。", c.words.get(2)[7]);
+        assertFalse(c.data.toString().contains("seen@"));
+      }
+      a.go(1);
+      tap("切换课程");
+      tap("五十音");
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      a = ctrl.get();
+      assertFalse(a.b.vocab());
+      assertEquals("あい", a.b.get("scope", ""));
+    }
+  }
+
+  @Test
+  public void personalLibraryEditor() throws Exception {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      a.go(1);
+      tap("切换课程");
+      tap("新建个人词库");
+      show("createWords");
+      enter("第一个词", "朝");
+      enter("中文词义", "早晨");
+      tap("创建词库");
+      flush();
+      a = ctrl.get();
+      assertTrue(a.b.courseId.startsWith("mine-"));
+      assertEquals("朝", a.b.tag(0));
+      assertEquals(3, a.tab);
+      tap("添加单词");
+      enter("单词", "昨日");
+      enter("中文词义", "昨天");
+      tap("保存词条");
+      flush();
+      a = ctrl.get();
+      assertEquals(2, a.b.range("scope").size());
+      assertEquals(3, a.tab);
+      tap("昨日");
+      tap("编辑词条");
+      enter("中文词义", "昨日，昨天");
+      tap("保存词条");
+      flush();
+      a = ctrl.get();
+      assertEquals("昨日，昨天", a.b.word(1)[6]);
+      a.go(3);
+      tap("昨日");
+      tap("从词库移除");
+      org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(-1).performClick();
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      a = ctrl.get();
+      flush();
+      a = ctrl.get();
+      assertEquals(1, a.b.words.size());
+      assertEquals("朝", a.b.tag(0));
+    }
+  }
+
+  void enter(String name, String value) {
+    for (int j = 0; j < a.page.getChildCount(); j++) {
+      View v = a.page.getChildAt(j);
+      if (v instanceof EditText && name.equals(String.valueOf(v.getContentDescription()))) {
+        ((EditText) v).setText(value);
+        return;
+      }
+    }
+    fail(name);
   }
 }

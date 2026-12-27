@@ -72,7 +72,7 @@ final class Scenes {
             : "场景回忆    " + (a.lesson.basePosition() + 1) + " / " + a.lesson.baseCount());
     a.meter(a.lesson.basePosition(), a.lesson.baseCount());
     a.activeMode = MODE;
-    a.accepting = true;
+    a.accepting = false;
     a.instruction = a.label("看画面，想一想对应的词", 17, Main.INK);
     a.instruction.setGravity(Gravity.CENTER);
     a.add(a.instruction);
@@ -100,8 +100,10 @@ final class Scenes {
                   if (result != null) result.recycle();
                   return;
                 }
-                if (result != null) picture.setImageBitmap(result);
-                else {
+                if (result != null) {
+                  picture.setImageBitmap(result);
+                  a.accepting = true;
+                } else {
                   a.accepting = false;
                   a.toast("无法打开插画，请重新关联");
                   a.go(1);

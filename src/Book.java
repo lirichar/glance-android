@@ -12,9 +12,26 @@ class Book {
   final SharedPreferences p;
   final List<String[]> words = new ArrayList<>();
 
+  final Course course;
+  final String courseId, allKeys;
+  final int[] directions;
+  static final int[] WORD_MODES = {2, 9};
+
   Book(Context ctx) {
+    this(ctx, ctx.getSharedPreferences("book", 0).getString("studying", Course.KANA));
+  }
+
+  Book(Context ctx, String name) {
     c = ctx.getApplicationContext();
     p = c.getSharedPreferences("book", 0);
+    course = Course.load(c, name);
+    courseId = course == null ? Course.KANA : course.id;
+    allKeys = course == null ? "あいうえお" : String.join(",", course.ids);
+    directions = course == null ? Memory.MODES : WORD_MODES;
+    if (course != null) {
+      words.addAll(course.words);
+      return;
+    }
     try (BufferedReader in =
         new BufferedReader(new InputStreamReader(c.getAssets().open("course.txt"), "UTF-8"))) {
       String line;
@@ -24,24 +41,84 @@ class Book {
     }
   }
 
+  boolean vocab() {
+    return course != null;
+  }
+
+  String title() {
+    return vocab() ? course.title : "五十音";
+  }
+
+  String tag(int i) {
+    return vocab() ? word(i)[3] : id(i);
+  }
+
+  String language() {
+    return vocab() ? course.language : "ja-JP";
+  }
+
+  String direction(int m) {
+    return vocab() ? (m == 2 ? "看词选义" : "看义选词") : Memory.LABEL[m];
+  }
+
+  String key(String k) {
+    switch (k) {
+      case "scope":
+      case "active":
+      case "last":
+      case "smartWalls":
+      case "new":
+      case "review":
+      case "pendingNew":
+      case "pendingReview":
+      case "studyHints":
+        return Course.field(courseId, k);
+      default:
+        return k;
+    }
+  }
+
+  String all() {
+    return allKeys;
+  }
+
+  boolean pinned() {
+    return courseId.equals(p.getString("wallCourse", Course.KANA));
+  }
+
+  Book wallBook() {
+    return pinned() ? this : new Book(c, p.getString("wallCourse", Course.KANA));
+  }
+
+  String sample(String role, int i) {
+    int n = vocab() ? course.pictures.get(i) : i;
+    return n < 0 ? "" : Club.sample(role, n);
+  }
+
+  String reading(int i) {
+    String[] a = word(i);
+    return vocab() ? a[4] : a[4] + "   /   " + kana(i) + "   /   " + a[5];
+  }
+
   String get(String k, String d) {
-    return p.getString(k, d);
+    if (vocab() && k.equals("scope")) d = all();
+    return p.getString(key(k), d);
   }
 
   void set(String k, String v) {
-    p.edit().putString(k, v).apply();
+    p.edit().putString(key(k), v).apply();
   }
 
   int num(String k, int d) {
-    return p.getInt(k, d);
+    return p.getInt(key(k), d);
   }
 
   void put(String k, int v) {
-    p.edit().putInt(k, v).apply();
+    p.edit().putInt(key(k), v).apply();
   }
 
   String id(int i) {
-    return words.get(i)[0];
+    return vocab() ? course.ids.get(i) : words.get(i)[0];
   }
 
   String[] word(int i) {
@@ -52,6 +129,7 @@ class Book {
   }
 
   String kana(int i) {
+    if (vocab()) return "";
     StringBuilder s = new StringBuilder();
     for (char ch : words.get(i)[4].toCharArray()) s.append((char) (ch + 96));
     return s.toString();
@@ -71,19 +149,19 @@ class Book {
 
   int level(int i) {
     int hits = 0;
-    for (int m : Memory.MODES) hits += card(i, m).passed;
-    return hits * 100 / 12;
+    for (int m : directions) hits += card(i, m).passed;
+    return hits * 100 / (directions.length * 2);
   }
 
   int solid(int i) {
     int count = 0;
-    for (int m : Memory.MODES) if (card(i, m).passed == 2) count++;
+    for (int m : directions) if (card(i, m).passed == 2) count++;
     return count;
   }
 
   int due(int i) {
     int day = Integer.MAX_VALUE;
-    for (int m : Memory.MODES) day = Math.min(day, card(i, m).due);
+    for (int m : directions) day = Math.min(day, card(i, m).due);
     return day;
   }
 
@@ -91,7 +169,7 @@ class Book {
     if (num("seen" + id(i), 0) == 0) return 5;
     int weight = Learning.weight(1, level(i));
     int day = today();
-    for (int m : Memory.MODES) {
+    for (int m : directions) {
       Memory c = card(i, m);
       if (c.retry > 0) return 15;
       if (c.last > 0 && day >= c.due)
@@ -102,22 +180,37 @@ class Book {
 
   Memory[] skills(int i) {
     Memory[] cards = new Memory[Memory.LABEL.length];
-    for (int m : Memory.MODES) cards[m] = card(i, m);
+    for (int m : directions) cards[m] = card(i, m);
     return cards;
   }
 
   int nextSkill(int i, boolean errors) {
+    if (vocab()) {
+      Memory left = card(i, 2), right = card(i, 9);
+      int day = today();
+      boolean a = left.retry > 0 && (errors || left.due <= day),
+          d = right.retry > 0 && (errors || right.due <= day);
+      if (a != d) return a ? 2 : 9;
+      return left.due <= right.due ? 2 : 9;
+    }
     return ReviewPlan.skill(skills(i), num("seen" + id(i), 0), today(), -1, errors);
   }
 
   int retries(int i) {
     int count = 0;
-    for (int m : Memory.MODES) count += card(i, m).retry;
+    for (int m : directions) count += card(i, m).retry;
     return count;
   }
 
   List<Integer> range(String key) {
-    String s = get(key, "あいうえお");
+    String s = get(key, all());
+    if (vocab()) {
+      Set<String> keys = new HashSet<>(Arrays.asList(s.split(",")));
+      List<Integer> range = new ArrayList<>();
+      for (int i = 0; i < words.size(); i++) if (keys.contains(id(i))) range.add(i);
+      if (range.isEmpty()) range.add(0);
+      return range;
+    }
     List<Integer> result = new ArrayList<>();
     for (int i = 0; i < words.size(); i++) if (s.contains(id(i))) result.add(i);
     return result;
@@ -165,7 +258,7 @@ class Book {
 
   String art(int i) {
     String role = role();
-    return get(artKey(role, i), get("art" + id(i), Club.sample(role, i)));
+    return get(artKey(role, i), get("art" + id(i), sample(role, i)));
   }
 
   boolean bundled(String name) {
@@ -285,17 +378,21 @@ class Book {
     int setting = num("studyHints", Caption.FULL);
     if (setting != Caption.AUTO) return setting;
     int count = 0;
-    for (int m : Memory.MODES) {
+    for (int m : directions) {
       Memory current = card(i, m);
       if (current.retry > 0) return Caption.FULL;
       if (current.passed == 2) count++;
     }
-    return count == 6 ? Caption.SCENE : count >= 3 ? Caption.JAPANESE : Caption.FULL;
+    return count == directions.length
+        ? Caption.SCENE
+        : count >= directions.length / 2 ? Caption.JAPANESE : Caption.FULL;
   }
 
   int captionHeight(int i, boolean hasArt) {
     int hint = hasArt ? captionMode(i) : Caption.FULL;
-    return hint == Caption.SCENE ? 0 : hint == Caption.JAPANESE ? 250 : Caption.height(word(i));
+    return hint == Caption.SCENE
+        ? 0
+        : vocab() ? 320 : hint == Caption.JAPANESE ? 250 : Caption.height(word(i));
   }
 
   void draw(Canvas g, float width, float h, int i, Bitmap b, Placement layout) {
@@ -322,7 +419,9 @@ class Book {
       t.setColor(0xff181818);
       t.setTextAlign(Paint.Align.CENTER);
       float gap =
-          Math.min(.59f, (1762 + layout.shift - (Caption.height(a) + 120) * layout.size) / 2100f)
+          Math.min(
+                      .59f,
+                      (1762 + layout.shift - (captionHeight(i, false) + 120) * layout.size) / 2100f)
                   * H
               - top;
       if (gap < 80) gap = H * .59f - top;
@@ -378,7 +477,7 @@ class Book {
           }
         },
         a,
-        kana(i),
+        vocab() ? null : kana(i),
         layout.style == 1,
         layout.shift,
         b == null ? Caption.FULL : captionMode(i));

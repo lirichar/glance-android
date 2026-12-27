@@ -21,7 +21,7 @@ final class FixedAlbum {
     Book b = host.b;
     boolean on = b.num("fixed", 0) == 1;
     List<String> labels = new ArrayList<>();
-    labels.add(on ? "按当前掌握度刷新 15 张" : "开启固定相册 · 15 张");
+    labels.add(on ? b.pinned() ? "按当前掌握度刷新 15 张" : "改用当前课程同步 15 张" : "开启固定相册 · 15 张");
     if (on) labels.add("暂停同步 · 保留图片");
     labels.add("只导出一次到新相册");
     CharSequence[] items = labels.toArray(new String[0]);
@@ -33,7 +33,7 @@ final class FixedAlbum {
               if (j == 0) confirm(host);
               else if (on && j == 1) {
                 b.put("fixed", 0);
-                b.put("smartWalls", WallPicks.OFF);
+                b.wallBook().put("smartWalls", WallPicks.OFF);
                 host.toast("已暂停，不再改写相册");
                 host.wall();
               } else Gallery.choose(host);
@@ -45,13 +45,14 @@ final class FixedAlbum {
     new AlertDialog.Builder(host)
         .setTitle("固定相册 · 实验功能")
         .setMessage(
-            "首次创建「一瞥轮换」的 15 张照片，请在三星锁屏里全选一次。之后每组练习结束或离开应用时，按当前学习范围和掌握度更新原文件。薄弱的假名可能占多张。\n\n"
+            "首次创建「一瞥轮换」的 15 张照片，请在三星锁屏里全选一次。之后每组练习结束或离开应用时，按当前学习范围和掌握度更新原文件。薄弱项可能占多张。\n\n"
                 + "会关闭一瞥直接换图。请勿在相册内编辑这些照片。部分 One UI 会缓存副本，仍需重新选择。")
         .setNegativeButton("取消", null)
         .setPositiveButton(
             "开始同步",
             (d, w) -> {
               if (host.b.num("mode", 0) != 0) host.rotate(0);
+              host.b.set("wallCourse", host.b.courseId);
               host.b.put("fixed", 1);
               sync(host, true);
             })
@@ -74,7 +75,7 @@ final class FixedAlbum {
           if (!manual && b.num("fixed", 0) != 1) return;
           String message;
           try {
-            int changed = refresh(b);
+            int changed = refresh(new Book(host, b.p.getString("wallCourse", Course.KANA)));
             b.set("fixedError", "");
             message =
                 "本次更新 " + changed + " 张。请在「设置 → 壁纸和样式 → 更换壁纸 → 相册」选择「一瞥轮换」全部 15 张。已选择过可直接锁屏验证。";
@@ -142,7 +143,7 @@ final class FixedAlbum {
     int changed = 0;
     Map<Integer, byte[]> encoded = new HashMap<>();
     for (int j = 0; j < plan.length; j++) {
-      if (b.num("fixed", 0) != 1) break;
+      if (b.num("fixed", 0) != 1 || !b.pinned()) break;
       int i = plan[j];
       String source = b.signature(i);
       String path = b.get("slotUri" + j, "");
@@ -155,7 +156,7 @@ final class FixedAlbum {
         data = b.prepare(i);
         encoded.put(i, data);
       }
-      if (b.num("fixed", 0) != 1) break;
+      if (b.num("fixed", 0) != 1 || !b.pinned()) break;
       if (uri != null) {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         try (InputStream in = cr.openInputStream(uri)) {

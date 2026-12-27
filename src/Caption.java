@@ -26,6 +26,29 @@ final class Caption {
   static void paintStudy(
       Surface s, String[] a, String katakana, boolean card, int shift, int hint) {
     if (hint == SCENE) return;
+    if (katakana == null) {
+      int y = Placement.BASE + shift - 320;
+      if (card) s.panel(43, y, 914, 320);
+      else s.fade(y - 100, y + 35);
+      boolean full = hint == FULL;
+      s.label(a[3], 78, y + 80, full ? 490 : 842, 62, true, false, INK);
+      if (full) s.label(a[6], 590, y + 77, 325, 45, true, false, INK);
+      if (!a[4].isEmpty()) s.label(a[4], 80, y + 133, 830, 35, false, false, GRAY);
+      s.rule(80, y + 151, 920, y + 151);
+      for (int j = 0; j < (full ? 2 : 1); j++) {
+        String line = a[7 + j];
+        int base = y + 205 + 70 * j;
+        if (line.length() <= (j == 0 ? 40 : 22))
+          s.label(line, 80, base, 835, j == 0 ? 43 : 39, false, false, j == 0 ? INK : GRAY);
+        else {
+          int split = line.length() / 2;
+          if (Character.isLowSurrogate(line.charAt(split))) split++;
+          s.label(line.substring(0, split), 80, base - 18, 835, 32, false, false, INK);
+          s.label(line.substring(split), 80, base + 16, 835, 32, false, false, INK);
+        }
+      }
+      return;
+    }
     if (hint != JAPANESE) {
       paint(s, a, katakana, card, shift);
       return;

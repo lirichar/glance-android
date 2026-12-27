@@ -73,6 +73,33 @@ public class RotationTest {
   }
 
   @Test
+  public void switchingCoursesDoesNotChangePinnedRotation() throws Exception {
+    var ctrl = Robolectric.buildService(Probe.class).create();
+    try {
+      service = ctrl.get();
+      Book b = new Book(service);
+      b.put("mode", 1);
+      b.set("active", "あ");
+      service.onStartCommand(new Intent(), 0, 1);
+      service.worker.submit(() -> {}).get();
+      b.set("studying", Course.ENGLISH);
+      Book words = new Book(service);
+      words.set("active", words.id(3));
+      service.worker.submit(service::prepare).get();
+      assertFalse(service.book.vocab());
+      assertEquals(0, service.next);
+      b.set("wallCourse", Course.ENGLISH);
+      service.worker.submit(service::prepare).get();
+      assertTrue(service.book.vocab());
+      assertEquals(3, service.next);
+      assertNotNull(service.prepared);
+      assertEquals(0, service.writes);
+    } finally {
+      ctrl.destroy();
+    }
+  }
+
+  @Test
   public void quickLock() throws Exception {
     var ctrl = Robolectric.buildService(Probe.class).create();
     try {

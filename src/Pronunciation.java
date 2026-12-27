@@ -36,6 +36,10 @@ final class Pronunciation {
   void play(int index, int column) {
     stop();
     String[] word = host.b.word(index);
+    if (host.b.vocab()) {
+      custom(column == 7 ? word[7] : word[3]);
+      return;
+    }
     if (column == 7 && !word[7].equals(host.b.words.get(index)[7])) {
       custom(word[7]);
       return;
@@ -88,7 +92,8 @@ final class Pronunciation {
                           ready =
                               status == TextToSpeech.SUCCESS
                                   && engine != null
-                                  && engine.setLanguage(Locale.JAPAN) >= 0;
+                                  && engine.setLanguage(Locale.forLanguageTag(host.b.language()))
+                                      >= 0;
                           if (pending != null) readCustom();
                         }));
       } catch (Exception e) {
@@ -100,7 +105,7 @@ final class Pronunciation {
   private void readCustom() {
     if (!ready
         || engine.speak(pending, TextToSpeech.QUEUE_FLUSH, null, "custom") == TextToSpeech.ERROR)
-      host.toast("自定义例句需要系统日语语音。内置假名、单词和原例句可离线播放。");
+      host.toast("当前内容需要对应语言的系统语音包。");
     pending = null;
   }
 }

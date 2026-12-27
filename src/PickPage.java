@@ -23,7 +23,7 @@ final class PickPage {
     a.reset("壁纸    /    推荐");
     a.backPage = a::wall;
     WallPicks picks = new WallPicks(b, source);
-    int n = picks.ids.size(), live = b.num("smartWalls", 0);
+    int n = picks.ids.size(), live = b.pinned() ? b.num("smartWalls", 0) : 0;
     boolean fixed = b.num("fixed", 0) == 1;
     a.heading("按进度推荐", "返回壁纸", a.backPage).setTextSize(26);
     if (picks.hasHistory || source == WallPicks.HISTORY) {
@@ -42,7 +42,7 @@ final class PickPage {
       }
     }
     a.space(10);
-    a.hint("优先错题、今天新学和到期的假名。点按查看锁屏，不改变学习范围。");
+    a.hint("优先错题、今天新学和到期项。点按查看锁屏，不改变学习范围。");
     a.space(8);
     if (n == 0) {
       a.btn("选择学习范围", () -> a.go(3));
@@ -55,12 +55,12 @@ final class PickPage {
           () -> {
             String action =
                 fixed
-                    ? "更新「一瞥轮换」的 15 张照片，部分假名会重复。"
+                    ? "更新「一瞥轮换」的 15 张照片，部分词条会重复。"
                     : b.num("mode", 0) == 0 ? "将开启每次熄屏更换，下一次熄屏时覆盖当前锁屏。" : "保留当前更换频率，下次换图开始使用推荐。";
             a.confirm(
                 action
                     + "\n\n"
-                    + (source == WallPicks.HISTORY ? "从当前范围和全部已学假名中推荐。" : "仅从当前学习范围中推荐。")
+                    + (source == WallPicks.HISTORY ? "从当前范围和全部已学词条中推荐。" : "仅从当前学习范围中推荐。")
                     + "之后随学习进度自动调整。",
                 () -> apply(source));
           });
@@ -77,8 +77,10 @@ final class PickPage {
   void apply(int source) {
     boolean fixed = b.num("fixed", 0) == 1;
     b.put("smartWalls", source);
+    if (fixed) b.set("wallCourse", b.courseId);
     if (!fixed) {
       if (b.num("mode", 0) == 0 && source != WallPicks.OFF) a.rotate(1);
+      else if (!b.pinned()) a.rotate(b.num("mode", 0));
       else a.restoreRotation();
     }
     a.wall();
@@ -104,7 +106,9 @@ final class PickPage {
     text.setPadding(a.dp(14), 0, a.dp(5), 0);
     TextView name =
         a.label(
-            w[0] + "  " + w[1] + "     " + w[3] + (w[3].equals(w[6]) ? "" : " · " + w[6]),
+            (b.vocab() ? "" : w[0] + "  " + w[1] + "     ")
+                + w[3]
+                + (w[3].equals(w[6]) ? "" : " · " + w[6]),
             17,
             Main.INK);
     text.addView(name);
@@ -130,7 +134,7 @@ final class PickPage {
         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
     window.setAttributes(params);
     image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-    image.setContentDescription(b.id(i) + " 锁屏预览，点按返回");
+    image.setContentDescription(b.tag(i) + " 锁屏预览，点按返回");
     image.setOnClickListener(v -> dialog.dismiss());
     dialog.setContentView(image);
     dialog.show();

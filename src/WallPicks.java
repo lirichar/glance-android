@@ -22,7 +22,7 @@ final class WallPicks {
   WallPicks(Book b, int source) {
     int day = b.today();
     String today = b.day();
-    List<Integer> scope = b.range("scope");
+    Set<Integer> scope = new HashSet<>(b.range("scope"));
     List<Item> all = new ArrayList<>();
     int started = 0;
     for (int i = 0; i < b.words.size(); i++) {
@@ -43,7 +43,7 @@ final class WallPicks {
       started++;
       int retry = -1, due = -1, solid = 0;
       Memory[] cards = b.skills(i);
-      for (int m : Memory.MODES) {
+      for (int m : b.directions) {
         Memory c = cards[m];
         item.progress += c.passed;
         if (c.passed == 2) solid++;
@@ -54,17 +54,17 @@ final class WallPicks {
       if (retry >= 0) {
         item.group = 0;
         item.date = cards[retry].due;
-        item.reason = "易错 · " + Memory.LABEL[retry];
+        item.reason = "易错 · " + b.direction(retry);
       } else if (b.get("first" + key, "").equals(today)) {
         item.group = 1;
         item.reason = "今天新学";
       } else if (due >= 0 && item.date <= day) {
         item.group = 2;
-        item.reason = "到期 · " + Memory.LABEL[due];
-      } else if (solid < 6) {
+        item.reason = "到期 · " + b.direction(due);
+      } else if (solid < b.directions.length) {
         item.group = 3;
-        int next = ReviewPlan.skill(cards, b.num("seen" + key, 0), day, -1, false);
-        item.reason = "待巩固 · " + Memory.LABEL[next];
+        int next = b.nextSkill(i, false);
+        item.reason = "待巩固 · " + b.direction(next);
       } else {
         item.group = 5;
         item.reason = "已掌握 · " + (item.date - day) + " 天后复习";

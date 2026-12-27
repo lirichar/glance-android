@@ -60,6 +60,20 @@ final class Lesson {
 
   static Lesson create(Book b, String scope, List<Integer> available, int mode) {
     Lesson l = new Lesson(b.day(), scope);
+    if (b.vocab() && mode != Scenes.MODE) {
+      l.questions.addAll(available.subList(0, Math.min(5, available.size())));
+      for (int i : l.questions) {
+        int first = mode == -1 ? 2 : mode == 2 || mode == 9 ? mode : b.nextSkill(i, mode == 4);
+        Task t = new Task(i, first);
+        t.introduce = mode == -1;
+        l.tasks.add(t);
+        if (mode < 0) {
+          int second = first == 2 ? 9 : 2;
+          if (mode == -1 || b.card(i, second).due <= b.today()) l.tasks.add(new Task(i, second));
+        }
+      }
+      return l;
+    }
     int day = b.today();
     boolean mixed = mode == -2 && scope.length() > 5;
     if (mixed) {
@@ -172,7 +186,10 @@ final class Lesson {
                 .put(t.retry)
                 .put(t.recall));
       StringBuilder wrong = new StringBuilder();
-      for (int i : errors) wrong.append(b.id(i));
+      for (int i : errors) {
+        if (b.vocab() && wrong.length() > 0) wrong.append(",");
+        wrong.append(b.id(i));
+      }
       return json.put("items", list).put("errors", wrong.toString()).toString();
     } catch (JSONException e) {
       throw new IllegalStateException(e);
@@ -186,6 +203,7 @@ final class Lesson {
     for (int j = 0; j < b.words.size(); j++) alphabet.append(b.id(j));
     Lesson l = new Lesson(b.day(), scope);
     if (!raw.startsWith("{")) {
+      if (b.vocab()) return null;
       // A 0.11 checkpoint used a pair of questions per kana. Keep that order until this set ends.
       Round r = Round.read(raw, l.date, scope, alphabet.toString());
       if (r == null) return null;
@@ -236,8 +254,11 @@ final class Lesson {
         JSONArray row = items.getJSONArray(j);
         String k = row.getString(0);
         int m = row.getInt(1);
-        if (k.length() != 1 || !scope.contains(k) || (!Memory.core(m) && m != 6)) return null;
-        int i = alphabet.indexOf(k);
+        if (b.vocab()) {
+          if (!(m == 2 || m == 9) || !("," + scope + ",").contains("," + k + ",")) return null;
+        } else if (k.length() != 1 || !scope.contains(k) || (!Memory.core(m) && m != 6))
+          return null;
+        int i = b.vocab() ? b.course.ids.indexOf(k) : alphabet.indexOf(k);
         if (i < 0) return null;
         Task t = new Task(i, m);
         t.slot = row.getInt(2);
@@ -247,10 +268,16 @@ final class Lesson {
         l.tasks.add(t);
         if (!t.recall && !l.questions.contains(i)) l.questions.add(i);
       }
-      for (char c : json.getString("errors").toCharArray()) {
-        int i = alphabet.indexOf("" + c);
-        if (l.questions.contains(i)) l.errors.add(i);
-      }
+      if (b.vocab()) {
+        for (String k : json.getString("errors").split(",")) {
+          int i = b.course.ids.indexOf(k);
+          if (l.questions.contains(i)) l.errors.add(i);
+        }
+      } else
+        for (char c : json.getString("errors").toCharArray()) {
+          int i = alphabet.indexOf("" + c);
+          if (l.questions.contains(i)) l.errors.add(i);
+        }
       if (l.questions.isEmpty() || !l.questions.contains(l.task().i)) return null;
       return l;
     } catch (JSONException e) {
