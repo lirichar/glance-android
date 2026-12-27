@@ -1289,12 +1289,17 @@ public class Main extends Activity {
     else question();
   }
 
+  int unlock = -1;
+
   void finishRound() {
+    unlock = -1;
     quiz = false;
     FixedAlbum.sync(this, false);
     if (mode < 0) {
       if (!done(mode == -2)) {
         b.put("sessions:" + b.role(), b.sessions(b.role()) + 1);
+        for (int n = 0; n < Journal.AT.length; n++)
+          if (b.sessions(b.role()) == Journal.AT[n]) unlock = n;
       }
       b.set(mode == -1 ? "new" : "review", b.day());
       if ((done(true) || (pending(true) == null && candidates(true).isEmpty()))
@@ -1327,6 +1332,7 @@ public class Main extends Activity {
     }
     gap();
     if (mode < 0 && b.day().equals(b.get("done", ""))) hint("✓  今日已打卡");
+    if (mode < 0) new Journal(this).feedback();
     boolean nextOld = mode == -1;
     boolean more =
         mode < 0
@@ -2477,6 +2483,7 @@ public class Main extends Activity {
     primary = true;
     title("我的手帐");
     companionLink();
+    entry(3, "伙伴手帐", new Journal(this).progress(), () -> new Journal(this).show());
     entry(1, "编辑角色与参考图", "", this::roles);
     entry(2, "插画作品库", "", this::gallery);
     space(20);

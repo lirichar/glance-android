@@ -387,6 +387,31 @@ public class FlowTest {
   }
 
   @Test
+  public void partnerMilestones() throws Exception {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      a.b.set("scope", "あ");
+      a.start(false);
+      tap("开始答题");
+      tap("あ");
+      advance();
+      tap("ア");
+      assertEquals(0, a.unlock);
+      tap("解锁了新场景");
+      flush();
+      show("note");
+      tap("回到手帐");
+      flush();
+      show("journal");
+      assertEquals(1, new Journal(a).count());
+      a.b.set("role", Club.NAMES[1]);
+      assertEquals(0, new Journal(a).count());
+      a.b.put("sessions:" + a.b.role(), 10);
+      assertEquals(3, new Journal(a).count());
+    }
+  }
+
+  @Test
   public void systemKeyboardAndSubmit() {
     try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
       a = ctrl.get();
