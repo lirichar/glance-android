@@ -46,6 +46,33 @@ public class RotationTest {
   }
 
   @Test
+  public void recommendedRotationDropsAnObsoletePreparedImage() throws Exception {
+    var ctrl = Robolectric.buildService(Probe.class).create();
+    try {
+      service = ctrl.get();
+      Book b = new Book(service);
+      b.put("mode", 1);
+      b.set("scope", "し");
+      b.set("active", "あ");
+      service.onStartCommand(new Intent(), 0, 1);
+      service.worker.submit(() -> {}).get();
+      assertEquals(0, service.next);
+      b.put("smartWalls", WallPicks.SCOPE);
+      service.worker.submit(service::prepare).get();
+      assertEquals(11, service.next);
+      b.set("scope", "い");
+      service.worker.submit(service::prepare).get();
+      assertEquals(1, service.next);
+      b.put("smartWalls", WallPicks.OFF);
+      service.worker.submit(service::prepare).get();
+      assertEquals(0, service.next);
+      assertEquals(0, service.writes);
+    } finally {
+      ctrl.destroy();
+    }
+  }
+
+  @Test
   public void quickLock() throws Exception {
     var ctrl = Robolectric.buildService(Probe.class).create();
     try {

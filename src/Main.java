@@ -482,6 +482,10 @@ public class Main extends Activity {
   }
 
   void portrait(FrameLayout parent, int i, boolean avatar) {
+    portrait(parent, i, avatar, avatar ? 4 : 2);
+  }
+
+  void portrait(FrameLayout parent, int i, boolean avatar, int sample) {
     String role = b.role(), source = b.art(i);
     if (!avatar && source.isEmpty()) return;
     if (avatar) {
@@ -525,7 +529,7 @@ public class Main extends Activity {
           if (ticket != epoch) return;
           try (InputStream in = b.openArt(art)) {
             BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = avatar ? 4 : 2;
+            options.inSampleSize = sample;
             Bitmap pic = BitmapFactory.decodeStream(in, null, options);
             ui(
                 () -> {
@@ -1468,6 +1472,15 @@ public class Main extends Activity {
     gap();
     add(preview);
     space(9);
+    entry(
+        2,
+        "按进度推荐壁纸",
+        "查看推荐",
+        () -> {
+          tab = 2;
+          wallOffset = 0;
+          new PickPage(this).open();
+        });
     int listStart = page.getChildCount();
     for (int j = 0; j < cells.length; j++) {
       int i = j;
@@ -1729,6 +1742,8 @@ public class Main extends Activity {
                           });
                     })));
     cell(apply, action("锁屏轮换", true, this::rotation));
+    entry(
+        2, "按进度推荐", b.num("smartWalls", 0) == 0 ? "查看推荐" : "使用中", () -> new PickPage(this).open());
     hintChoice = label("学习提示", 15, INK);
     hintChoice.setGravity(Gravity.CENTER_VERTICAL);
     hintChoice.setMinHeight(dp(48));
@@ -1893,6 +1908,13 @@ public class Main extends Activity {
   String rotationStatus() {
     if (b.num("mode", 0) != 0 && !Rotation.running)
       return restartingRotation ? "正在恢复轮换…" : "轮换未运行，点「锁屏轮换」重新开启。";
+    if (b.num("mode", 0) != 0 && b.num("smartWalls", 0) != 0) {
+      StringBuilder ids = new StringBuilder();
+      for (int i : b.wallpaperRange("active")) ids.append(b.id(i));
+      return "推荐轮换    "
+          + ids
+          + (b.get("rotationResult", "").isEmpty() ? "" : "\n" + b.get("rotationResult", ""));
+    }
     return b.num("mode", 0) == 0
         ? "自动轮换已关闭"
         : "正在轮换    "
@@ -1920,12 +1942,18 @@ public class Main extends Activity {
   }
 
   void rotate(int m) {
+    boolean starting = b.num("mode", 0) == 0;
     b.put("mode", m);
     Intent intent = new Intent(this, Rotation.class);
-    if (m == 0) stopService(intent);
-    else {
+    if (m == 0) {
+      b.put("smartWalls", 0);
+      stopService(intent);
+    } else {
       permission();
-      b.set("active", b.get("scope", "あいうえお"));
+      if (starting
+          || b.num("smartWalls", 0) == 0
+          || b.get("active", "").isEmpty()
+          || b.num("fixed", 0) == 1) b.set("active", b.get("scope", "あいうえお"));
       try {
         b.set("error", "");
         b.set("rotationResult", "");
@@ -1942,6 +1970,7 @@ public class Main extends Activity {
         toast(m == 1 ? "已开启。下次熄屏后更换锁屏" : "已开启。到期后等屏幕熄灭再更换");
       } catch (Exception e) {
         b.put("mode", 0);
+        b.put("smartWalls", 0);
         toast("系统未允许启动轮换");
       }
     }

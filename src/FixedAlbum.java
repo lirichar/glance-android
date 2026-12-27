@@ -33,6 +33,7 @@ final class FixedAlbum {
               if (j == 0) confirm(host);
               else if (on && j == 1) {
                 b.put("fixed", 0);
+                b.put("smartWalls", WallPicks.OFF);
                 host.toast("已暂停，不再改写相册");
                 host.wall();
               } else Gallery.choose(host);
@@ -79,6 +80,7 @@ final class FixedAlbum {
                 "本次更新 " + changed + " 张。请在「设置 → 壁纸和样式 → 更换壁纸 → 相册」选择「一瞥轮换」全部 15 张。已选择过可直接锁屏验证。";
           } catch (Exception e) {
             b.put("fixed", 0);
+            b.put("smartWalls", 0);
             message = "已暂停同步。请检查空间或照片是否曾被编辑、移走或删除。重新开启可补建缺失照片，需重新选择。";
             b.set("fixedError", message);
           }
@@ -130,7 +132,13 @@ final class FixedAlbum {
     int[] weights = new int[b.words.size()];
     for (int i = 0; i < weights.length; i++) weights[i] = b.weakness(i);
     for (int j = 0; j < previous.length; j++) previous[j] = b.num("slotIndex" + j, -1);
-    int[] plan = Slots.plan(b.range("scope"), weights, previous, b.day().hashCode());
+    int[] plan =
+        Slots.plan(
+            b.wallpaperRange("scope"),
+            weights,
+            previous,
+            b.day().hashCode(),
+            b.num("smartWalls", 0) != 0);
     int changed = 0;
     Map<Integer, byte[]> encoded = new HashMap<>();
     for (int j = 0; j < plan.length; j++) {

@@ -61,6 +61,11 @@ public class Rotation extends Service {
             || key.startsWith("jp")
             || key.startsWith("cn")
             || key.equals("studyHints")
+            || key.equals("active")
+            || key.equals("smartWalls")
+            || key.equals("scope")
+            || key.startsWith("seen")
+            || key.startsWith("fs")
             || key.startsWith("retry")
             || key.startsWith("score")) refresh();
       };
@@ -73,13 +78,14 @@ public class Rotation extends Service {
   void prepare() {
     if (mode == 0) return;
     try {
+      java.util.List<Integer> options = book.wallpaperRange("active");
       if (next >= 0
-          && (next != book.num("last", -1) || book.range("active").size() == 1)
+          && (next != book.num("last", -1) || options.size() == 1)
           && prepared != null
           && signature.equals(book.signature(next))
-          && book.range("active").contains(next)) return;
+          && options.contains(next)) return;
       prepared = null;
-      next = book.choose();
+      next = book.choose(options);
       signature = book.signature(next);
       prepared = book.prepare(next);
     } catch (Exception e) {
@@ -145,7 +151,8 @@ public class Rotation extends Service {
                 report("未确认熄屏或已亮起，跳过");
                 return;
               }
-              if (!signature.equals(book.signature(next)) || !book.range("active").contains(next)) {
+              if (!signature.equals(book.signature(next))
+                  || !book.wallpaperRange("active").contains(next)) {
                 report("布局已变化，等待下次熄屏");
                 return;
               }

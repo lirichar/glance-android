@@ -123,10 +123,19 @@ class Book {
     return result;
   }
 
-  int choose() {
+  List<Integer> wallpaperRange(String manual) {
+    int source = num("smartWalls", WallPicks.OFF);
+    if (source != WallPicks.OFF) {
+      List<Integer> recommended = new WallPicks(this, source).ids;
+      if (!recommended.isEmpty()) return recommended;
+    }
+    return range(manual);
+  }
+
+  int choose(List<Integer> options) {
     int[] weights = new int[words.size()];
-    for (int i = 0; i < weights.length; i++) weights[i] = weakness(i);
-    return Learning.pick(range("active"), num("last", -1), weights, new Random());
+    for (int i : options) weights[i] = weakness(i);
+    return Learning.pick(options, num("last", -1), weights, new Random());
   }
 
   File file(String name) {

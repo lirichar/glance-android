@@ -281,6 +281,88 @@ public class FlowTest {
   }
 
   @Test
+  public void recommendationsUseRealEvidenceWithoutChangingCourse() throws Exception {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      Book b = a.b;
+      String scope = "あいうえおむ";
+      b.set("scope", scope);
+      b.set("active", "かきく");
+      assertEquals(5, new WallPicks(b, WallPicks.SCOPE).ids.size());
+      for (int i : new int[] {0, 1, 2, 3, 4, 11, 14}) b.put("seen" + b.id(i), 2);
+      b.set("firstい", b.day());
+      Memory error = new Memory();
+      error.review(false, b.today(), false, 17);
+      b.set("fs2し", error.save());
+      b.set("fs9お", error.save());
+      Memory due = new Memory();
+      due.review(true, b.today() - 10, false, -1);
+      b.set("fs5う", due.save());
+      WallPicks picks = new WallPicks(b, WallPicks.SCOPE);
+      assertTrue(picks.hasHistory);
+      assertEquals(java.util.Arrays.asList(4, 1, 2), picks.ids.subList(0, 3));
+      assertTrue(picks.reasons.get(4).contains("片 → 平"));
+      assertTrue(picks.reasons.get(2).contains("到期"));
+      assertFalse(picks.ids.contains(11));
+      a.go(2);
+      tap("按进度推荐");
+      flush();
+      show("recommend");
+      tap("含全部已学");
+      flush();
+      show("recommendMore");
+      tap("用推荐轮换");
+      var alert = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+      assertEquals(0, b.num("smartWalls", 0));
+      alert.getButton(-2).performClick();
+      assertEquals(0, b.num("smartWalls", 0));
+      assertEquals(scope, a.scopeKey());
+      b.put("mode", 15);
+      new PickPage(a).apply(WallPicks.HISTORY);
+      assertEquals(15, b.num("mode", 0));
+      assertEquals("かきく", b.get("active", ""));
+      assertTrue(b.wallpaperRange("active").contains(11));
+      assertEquals(b.wallpaperRange("scope"), b.wallpaperRange("active"));
+      assertEquals(0, b.num("attempts" + b.day(), 0));
+      tap("按进度推荐");
+      tap("停止推荐");
+      assertEquals(java.util.Arrays.asList(5, 6, 7), b.wallpaperRange("active"));
+      assertEquals(scope, a.scopeKey());
+    }
+  }
+
+  @Test
+  public void recommendationsFollowProgressAndAvoidEmptyRotation() {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      Book b = a.b;
+      b.set("scope", Kana.ORDER);
+      b.put("smartWalls", WallPicks.SCOPE);
+      for (int j = 0; j < 46; j++) b.put("seen" + b.id(j), 2);
+      assertEquals(8, b.wallpaperRange("active").size());
+      assertFalse(b.wallpaperRange("active").contains(45));
+      Memory error = new Memory();
+      error.review(false, b.today(), false, 2);
+      b.set("fs5ん", error.save());
+      assertEquals(Integer.valueOf(45), b.wallpaperRange("active").get(0));
+      Memory solid = new Memory();
+      solid.review(true, b.today() - 5, false, -1);
+      solid.review(true, b.today(), false, -1);
+      for (int j = 0; j < 46; j++)
+        for (int m : Memory.MODES) b.set("fs" + m + b.id(j), solid.save());
+      assertEquals(2, b.wallpaperRange("active").size());
+      b.set("scope", "ん");
+      assertEquals(45, b.choose(b.wallpaperRange("active")));
+      b.set("scope", "あいうえおかきく");
+      int[] weights = new int[46];
+      java.util.Arrays.fill(weights, 1);
+      weights[3] = 15;
+      int[] slots = Slots.plan(b.range("scope"), weights, new int[15], 5, true);
+      assertEquals(8, java.util.Arrays.stream(slots).distinct().count());
+    }
+  }
+
+  @Test
   public void systemKeyboardAndSubmit() {
     try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
       a = ctrl.get();
