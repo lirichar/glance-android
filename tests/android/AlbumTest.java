@@ -88,6 +88,16 @@ public class AlbumTest {
     assertTrue(FixedAlbum.refresh(b) > 0);
     b.set("scope", "う");
     assertEquals(15, FixedAlbum.refresh(b));
+    b.put("studyHints", Caption.AUTO);
+    assertEquals(0, FixedAlbum.refresh(b));
+    for (int m : new int[] {0, 2, 9}) {
+      Memory c = new Memory();
+      c.review(true, b.today() - 3, false, -1);
+      c.review(true, b.today(), false, -1);
+      b.set("fs" + m + "う", c.save());
+    }
+    assertEquals(15, FixedAlbum.refresh(b));
+    assertEquals(0, FixedAlbum.refresh(b));
     assertEquals(15, p.rows.size());
     for (int j = 0; j < 15; j++) {
       assertEquals(uris[j], b.get("slotUri" + j, ""));

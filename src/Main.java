@@ -211,15 +211,17 @@ public class Main extends Activity {
       return;
     }
     nav.removeAllViews();
-    String[] names = {"今日", "练习", "壁纸", "词库", "我的"};
-    for (int j = 0; j < 5; j++) {
-      int i = j;
-      boolean active = tab == i;
+    String[] names = {"今日", "课程", "壁纸", "我的"};
+    int[] destinations = {0, 1, 2, 4};
+    for (int j = 0; j < names.length; j++) {
+      int i = destinations[j];
+      boolean active = tab == i || tab == 3 && i == 1;
       int color = active ? INK : 0xff777777;
-      TextView item = label(names[i], 12, color);
+      TextView item = label(names[j], 12, color);
       item.setGravity(Gravity.CENTER);
       item.setMinHeight(dp(52));
-      item.setCompoundDrawables(null, new InkIcon(i, color, dp(22), active), null, null);
+      item.setCompoundDrawables(
+          null, new InkIcon(i == 1 ? 3 : i, color, dp(22), active), null, null);
       item.setCompoundDrawablePadding(dp(4));
       item.setSelected(active);
       if (active) item.setTypeface(Typeface.DEFAULT_BOLD);
@@ -631,6 +633,13 @@ public class Main extends Activity {
     sentence.setContentDescription(a[7] + "，点按听例句");
     add(sentence);
     hint(a[8]);
+    entry(2, "预览这张锁屏", "", () -> openWall(current));
+  }
+
+  void openWall(int i) {
+    current = i;
+    wallOffset = 0;
+    go(2);
   }
 
   String scopeKey() {
@@ -639,25 +648,14 @@ public class Main extends Activity {
     return result.toString();
   }
 
-  Round pending(boolean old) {
-    StringBuilder alphabet = new StringBuilder();
-    for (int j = 0; j < b.words.size(); j++) alphabet.append(b.id(j));
-    return Round.read(
-        b.get(old ? "pendingReview" : "pendingNew", ""), b.day(), scopeKey(), alphabet.toString());
+  Lesson pending(boolean old) {
+    return Lesson.read(b, scopeKey(), old);
   }
 
   void checkpoint() {
     if (mode >= 0) return;
     String key = mode == -2 ? "pendingReview" : "pendingNew";
-    StringBuilder keys = new StringBuilder();
-    for (int j : pool) keys.append(b.id(j));
-    String round =
-        pos == pool.size() ? "" : Round.save(b.day(), scopeKey(), keys.toString(), pos, right);
-    b.p
-        .edit()
-        .putString(key, round)
-        .putString(key + "Step", round + "|" + step + "|" + retryMode + "|" + missed)
-        .apply();
+    b.p.edit().putString(key, lesson.save(b)).remove(key + "Step").apply();
   }
 
   List<Integer> mistakes() {
@@ -674,7 +672,7 @@ public class Main extends Activity {
     List<Integer> wrong = mistakes();
     hint("当前范围有 " + wrong.size() + " 个易错假名。对应方向跨天到期答对两次后移出。");
     if (wrong.isEmpty()) {
-      btn("回到练习", this::study);
+      btn("返回课程", this::study);
       return;
     }
     gap();
@@ -699,17 +697,17 @@ public class Main extends Activity {
         pending(true) != null
             || (pending(false) == null && !done(true) && !candidates(true).isEmpty());
     for (boolean old : new boolean[] {reviewFirst, !reviewFirst}) {
-      Round saved = pending(old);
+      Lesson saved = pending(old);
       List<Integer> available = candidates(old);
       if (saved == null && (done(old) || available.isEmpty())) continue;
       List<Integer> targets = saved == null ? available : saved.questions;
-      int count = Math.min(5, targets.size());
+      int count = Math.min(old ? ReviewPlan.LIMIT : 5, targets.size());
       StringBuilder sample = new StringBuilder();
       for (int j = 0; j < count; j++) sample.append(b.id(targets.get(j)));
       String name = (saved == null ? "" : "继续") + (old ? "到期复习" : "假名新课");
       String note =
           saved != null
-              ? (saved.position + 1) + " / " + count
+              ? saved.basePosition() + " / " + saved.baseCount() + " 题已答"
               : old ? count + " 个" : sample.toString();
       TextView task = action(name + "      " + note, first, () -> start(old));
       task.setTextSize(17);
@@ -754,21 +752,24 @@ public class Main extends Activity {
       add(bar);
     }
     gap();
-    btn("回到练习", this::study);
+    btn("返回课程", this::study);
   }
 
   void study() {
-    reset("练习");
+    reset("课程");
     primary = true;
-    int learned = 0;
-    for (int i = 0; i < 46; i++) if (b.solid(i) == 6) learned++;
+    int known = 0, introduced = 0;
+    for (int i = 0; i < b.words.size(); i++) {
+      if (seen(i) > 0) introduced++;
+      if (b.solid(i) == 6) known++;
+    }
     heading("五十音", "学习记录", this::history).setTextSize(28);
     space(12);
-    heading("掌握进度", learned + " / 46", null);
-    meter(learned, 46);
+    heading("已学 " + introduced + " / 46", "已掌握 " + known + " 个", null);
+    meter(introduced, 46);
     space(12);
     String range = scopeKey();
-    entry(3, "学习范围", range.length() <= 8 ? range : range.length() + " 个假名", () -> go(3));
+    entry(3, "词库与学习范围", range.length() <= 8 ? range : range.length() + " 个假名", () -> go(3));
     entry(3, "假名手册", "查字 · 描写", kanaPage::chart);
     entry(8, "错题本", mistakes().size() + " 个", this::notebook);
     space(16);
@@ -830,33 +831,17 @@ public class Main extends Activity {
         .show();
   }
 
-  List<Integer> pool;
-  int pos, mode, right;
-  boolean quiz;
+  Lesson lesson;
+  int mode, activeMode;
+  boolean quiz, accepting;
+  TextView instruction;
 
   void start(boolean old) {
-    Round saved = pending(old);
+    Lesson saved = pending(old);
     if (saved != null) {
       tab = 1;
-      pool = saved.questions;
-      pos = saved.position;
-      right = saved.correct;
+      lesson = saved;
       mode = old ? -2 : -1;
-      String key = old ? "pendingReview" : "pendingNew";
-      String prefix = b.get(key, "") + "|";
-      String data = b.get(key + "Step", "");
-      step = 0;
-      retryMode = -1;
-      missed = false;
-      if (data.startsWith(prefix)) {
-        String[] fields = data.substring(prefix.length()).split("[|]");
-        if (fields.length == 3) {
-          if (fields[0].equals("1")) step = 1;
-          for (int j = 0; j < Memory.LABEL.length; j++)
-            if (j != 4 && fields[1].equals("" + j)) retryMode = j;
-          missed = "true".equals(fields[2]);
-        }
-      }
       quiz = true;
       question();
       return;
@@ -868,7 +853,7 @@ public class Main extends Activity {
       return;
     }
     if (list.isEmpty()) {
-      toast(old ? "明天可复习今天学过的词" : "请在词库扩大范围");
+      toast(old ? "明天可复习今天学过的词" : "请在课程中扩大学习范围");
       return;
     }
     tab = 1;
@@ -876,67 +861,61 @@ public class Main extends Activity {
   }
 
   void begin(List<Integer> list, int m) {
-    pool = list.subList(0, Math.min(5, list.size()));
-    step = 0;
-    retryMode = -1;
-    missed = false;
-    pos = right = 0;
+    if (list.isEmpty()) return;
     mode = m;
+    lesson = Lesson.create(b, scopeKey(), list, m);
     checkpoint();
     quiz = true;
     question();
   }
 
-  int step, retryMode = -1, activeMode;
-  boolean missed, accepting;
-  TextView instruction;
-
   void question() {
-    if (mode == -1 && step == 0 && retryMode < 0 && pos % 2 == 0) teach(pos);
-    else ask(pool.get(pos));
+    Lesson.Task t = lesson.task();
+    if (t.introduce) teach(lesson.questions.indexOf(t.i));
+    else askAs(t.i, t.skill);
   }
 
   void teach(int index) {
-    int i = pool.get(index);
+    int i = lesson.questions.get(index);
     String[] w = b.word(i);
-    reset("认识假名    " + (index + 1) + " / " + pool.size());
-    meter(pos, pool.size());
+    reset("认识假名    " + (index + 1) + " / " + lesson.questions.size());
+    meter(lesson.basePosition(), lesson.baseCount());
     space(22);
     kanaPage.card(i);
     space(18);
     heading(w[3] + (w[3].equals(w[6]) ? "" : "  ·  " + w[6]), "听单词", () -> voice.play(i, 4));
     hint(w[4] + "    /    " + b.kana(i) + "    /    " + w[5]);
     space(24);
-    boolean another = index == pos && index + 1 < pool.size();
+    boolean another = index % 2 == 0 && index + 1 < lesson.questions.size();
     button(
         another ? "下一个假名" : "开始答题",
         true,
         () -> {
           if (another) teach(index + 1);
-          else ask(pool.get(pos));
+          else {
+            lesson.task().introduce = false;
+            checkpoint();
+            question();
+          }
         });
-    voice.play(i, 0);
-  }
-
-  void ask(int i) {
-    int m =
-        retryMode >= 0
-            ? retryMode
-            : mode == -1
-                ? (step == 0 ? 5 : 2)
-                : mode == -2 && step == 1
-                    ? 6
-                    : (mode == -2 || mode == 4 || mode == 10) ? b.nextSkill(i, mode == 4) : mode;
-    askAs(i, m);
+    if (!lesson.quiet) voice.play(i, 0);
   }
 
   void askAs(int i, int m) {
+    Lesson.Task t = lesson.task();
+    int pos = lesson.basePosition();
     activeMode = m;
     accepting = true;
     String[] a = b.word(i);
     reset(
-        (mode == -1 ? "新课" : mode == -2 ? "复习" : "练习") + "    " + (pos + 1) + " / " + pool.size());
-    meter(pos * (mode < 0 ? 2 : 1) + step, pool.size() * (mode < 0 ? 2 : 1));
+        t.recall
+            ? "隔题回想"
+            : (mode == -1 ? "新课" : mode == -2 ? "复习" : "专项")
+                + "    "
+                + (pos + 1)
+                + " / "
+                + lesson.baseCount());
+    meter(pos, lesson.baseCount());
     space(22);
     TextView prompt =
         label(
@@ -969,7 +948,9 @@ public class Main extends Activity {
     } else {
       TextView q =
           label(
-              m == 3 ? a[3] : a[m == 7 || m == 9 || (m == 6 && pos % 2 == 1) ? 1 : 0],
+              m == 3
+                  ? a[3]
+                  : a[m == 7 || m == 9 || (m == 6 && lesson.questions.indexOf(i) % 2 == 1) ? 1 : 0],
               m == 3 ? 42 : 70,
               INK);
       q.setGravity(Gravity.CENTER);
@@ -984,6 +965,9 @@ public class Main extends Activity {
     int col = Memory.COLUMN[m];
     int mistake = Memory.core(m) ? b.card(i, m).wrong : -1;
     List<Integer> ids = Kana.choices(b.words, b.range("scope"), i, m, new Random(), mistake);
+    if (t.slot >= 0 && t.slot < ids.size() && ids.get(t.slot) == i && ids.size() > 1)
+      Collections.swap(ids, t.slot, (t.slot + 1) % ids.size());
+    t.slot = ids.indexOf(i);
     if (Memory.audioChoice(m)) {
       int[] picked = {-1};
       TextView[] sounds = new TextView[ids.size()];
@@ -1105,7 +1089,12 @@ public class Main extends Activity {
     add(line);
     if (Memory.sameSound(m) || m == 1) {
       TextView mute = label("不方便听音", 14, MUTE);
-      mute.setOnClickListener(v -> askAs(i, mode == -1 ? 9 : pos % 2 == 0 ? 2 : 9));
+      mute.setOnClickListener(
+          v -> {
+            lesson.mute();
+            checkpoint();
+            question();
+          });
       mute.setMinHeight(dp(48));
       mute.setGravity(Gravity.CENTER);
       cell(line, mute);
@@ -1119,12 +1108,10 @@ public class Main extends Activity {
 
   void answer(int i, boolean correct, int m, String chosen) {
     String k = b.id(i);
-    if (!quiz || pos >= pool.size() || pool.get(pos) != i) return;
-    if (!accepting || m != activeMode) return;
+    if (!quiz || !accepting || lesson.ended() || lesson.task().i != i || m != activeMode) return;
     accepting = false;
-    boolean correction = retryMode >= 0;
-    if (!correct) missed = true;
-    if (!correction) {
+    Lesson.Task t = lesson.task();
+    if (!t.retry && !t.recall) {
       boolean core = Memory.core(m);
       Memory card = b.card(i, m);
       if (core) {
@@ -1148,63 +1135,89 @@ public class Main extends Activity {
       b.put("attempts" + b.day(), b.num("attempts" + b.day(), 0) + 1);
       if (correct) b.put("hits" + b.day(), b.num("hits" + b.day(), 0) + 1);
     }
-    String[] a = b.word(i);
     if (!correct) {
-      retryMode = m;
+      boolean repeated = t.retry || t.recall;
+      t.skill = m;
+      t.retry = true;
+      lesson.errors.add(i);
       checkpoint();
-      reset("再记一次    " + (pos + 1) + " / " + pool.size());
-      space(20);
-      String expected = a[Memory.COLUMN[m]];
+      correction(i, m, chosen, repeated);
+      return;
+    }
+    completeTask(true);
+  }
+
+  void contrast(LinearLayout row, int i, String caption) {
+    String[] w = b.word(i);
+    LinearLayout side = box(false);
+    side.setGravity(Gravity.CENTER);
+    side.setBackground(paper(0xfff5f5f4, 0xfff5f5f4));
+    side.setPadding(dp(4), dp(9), dp(4), dp(9));
+    TextView captionLabel = label(caption, 13, MUTE);
+    captionLabel.setGravity(Gravity.CENTER);
+    side.addView(captionLabel);
+    TextView pair = label(w[0] + " " + w[1], 35, INK);
+    pair.setTypeface(Typeface.SERIF);
+    pair.setGravity(Gravity.CENTER);
+    side.addView(pair);
+    TextView hear = label(w[2], 16, INK);
+    hear.setCompoundDrawables(icon(6, INK, 18), null, null, null);
+    hear.setCompoundDrawablePadding(dp(8));
+    side.addView(hear, new LinearLayout.LayoutParams(-2, -2));
+    side.setOnClickListener(v -> voice.play(i, 0));
+    cell(row, side);
+  }
+
+  void correction(int i, int m, String chosen, boolean repeated) {
+    String[] w = b.word(i);
+    reset("再记一次");
+    space(18);
+    if (m == 1 || m == 3) {
       heading("正确答案", chosen.isEmpty() ? "" : "刚才选了 " + chosen, null);
-      TextView result = label(expected, 36, INK);
-      result.setGravity(Gravity.CENTER);
-      add(result);
-      if (m == 1 || m == 3) {
-        text(a[3] + "   " + a[4] + "   " + a[6]);
-        hint(a[7]);
-        hint(a[8]);
-        btn("听单词", () -> voice.play(i, 4));
-        voice.play(i, 4);
-      } else {
-        kanaPage.card(i);
-        voice.play(i, 0);
-      }
+      title(w[3] + "   " + w[6]);
+      hint(w[4] + "   /   " + w[5]);
+      text(w[7]);
+      hint(w[8]);
+      btn("听单词", () -> voice.play(i, 4));
+      if (!lesson.quiet) voice.play(i, 4);
+    } else {
+      int wrong = -1;
+      if (!chosen.isEmpty())
+        for (int j = 0; j < b.words.size(); j++)
+          if (b.word(j)[Memory.COLUMN[m]].equals(chosen)) {
+            wrong = j;
+            break;
+          }
+      LinearLayout row = box(true);
+      add(row);
+      contrast(row, i, "正确答案");
+      if (wrong >= 0 && wrong != i) contrast(row, wrong, "刚才选了");
+      else if (!chosen.isEmpty()) hint("刚才输入了 " + chosen);
       gap();
-      button("再试一次", true, () -> askAs(i, m));
-      return;
+      text(Kana.tip(i));
+      if (wrong >= 0 && !Kana.tip(i).equals(Kana.tip(wrong))) hint(Kana.tip(wrong));
+      gap();
+      heading(w[3].equals(w[6]) ? w[3] : w[3] + "  ·  " + w[6], "听单词", () -> voice.play(i, 4));
+      hint(w[4] + "    /    " + w[5]);
+      if (!lesson.quiet) voice.play(i, 0);
     }
-    retryMode = -1;
-    if (mode < 0 && step == 0) {
-      step = 1;
-      checkpoint();
-      advance(() -> ask(i));
-      return;
-    }
-    if (!missed) right++;
-    missed = false;
-    step = 0;
-    pos++;
+    space(22);
+    if (repeated) {
+      button("先记下，继续", true, () -> completeTask(false));
+      btn("再试一次", this::question);
+    } else button("再试一次", true, this::question);
+  }
+
+  void completeTask(boolean success) {
+    lesson.advance(success);
     checkpoint();
-    if (pos < pool.size()) {
-      advance(this::question);
-      return;
-    }
-    finishRound();
+    if (lesson.ended()) finishRound();
+    else if (success) advance(this::question);
+    else question();
   }
 
   void finishRound() {
     quiz = false;
-    reset("本组完成");
-    space(24);
-    title("完成 " + pos + " 个假名");
-    hint("一次答对 " + right + " 个" + (right < pos ? "    ·    纠正 " + (pos - right) + " 个" : ""));
-    space(12);
-    for (int j : pool) {
-      String[] w = b.word(j);
-      heading(w[0] + "   " + w[1] + "     " + w[2], w[3], () -> voice.play(j, 0));
-      hairline();
-    }
-    gap();
     FixedAlbum.sync(this, false);
     if (mode < 0) {
       if (!done(mode == -2)) {
@@ -1220,13 +1233,53 @@ public class Main extends Activity {
         b.put("days", b.num("days", 0) + 1);
       }
     }
+    summary();
+  }
+
+  void summary() {
+    reset("本组完成");
+    space(20);
+    title(lesson.legacy ? "本组练习完成" : "一次答对 " + lesson.first + " / " + lesson.baseCount() + " 题");
+    if (lesson.corrected > 0 || lesson.recalled > 0)
+      hint(
+          "重答通过 "
+              + lesson.corrected
+              + " 次"
+              + (lesson.recalled > 0 ? "    ·    隔题想起 " + lesson.recalled + " 次" : ""));
+    if (lesson.errors.isEmpty() && mode < 0) {
+      hint(
+          mode == -1
+              ? "已认识 " + lesson.questions.size() + " 个假名，明天再独立回想。"
+              : "复习了 " + lesson.questions.size() + " 个假名。");
+    }
+    gap();
     if (mode < 0 && b.day().equals(b.get("done", ""))) hint("✓  今日已打卡");
     boolean nextOld = mode == -1;
     boolean more =
         mode < 0
             && (pending(nextOld) != null || (!done(nextOld) && !candidates(nextOld).isEmpty()));
     if (more) button(nextOld ? "开始复习" : "开始新课", true, () -> start(nextOld));
-    button(mode < 0 ? "回到今天" : "返回练习", !more, () -> go(mode < 0 ? 0 : 1));
+    button(mode < 0 ? "回到今天" : "返回课程", !more, () -> go(mode < 0 ? 0 : 1));
+    space(12);
+    if (!lesson.errors.isEmpty()) {
+      heading("下次再练", "点按预览锁屏", null);
+      for (int j : lesson.errors) {
+        String[] w = b.word(j);
+        entry(
+            2,
+            w[0] + "    " + w[1] + "    " + w[2],
+            w[3],
+            () -> {
+              openWall(j);
+              backPage =
+                  () -> {
+                    tab = 1;
+                    summary();
+                  };
+            });
+      }
+      hint("重答和隔题回想不增加掌握度。");
+    }
     if (!mistakes().isEmpty()) entry(8, "错题本", "查看", this::notebook);
   }
 
@@ -1251,11 +1304,11 @@ public class Main extends Activity {
   }
 
   void library() {
-    reset("词库");
-    primary = true;
+    reset("课程    /    词库");
+    backPage = () -> go(1);
     int learned = 0;
     for (int i = 0; i < 46; i++) if (b.solid(i) == 6) learned++;
-    heading("五十音", "打开假名手册", kanaPage::chart);
+    heading("学习范围", "返回课程", backPage);
     hint("已掌握 " + learned + " / 46");
     meter(learned, 46);
     heading(
@@ -1374,7 +1427,34 @@ public class Main extends Activity {
   }
 
   WallPreview previewView;
-  TextView wallTitle, layoutInfo, clockInfo;
+  TextView wallTitle, layoutInfo, clockInfo, hintChoice;
+  static final String[] HINTS = {"完整提示", "只看日文", "纯插画", "随掌握度变化"};
+
+  void chooseHints() {
+    new AlertDialog.Builder(this)
+        .setTitle("全部壁纸的学习提示")
+        .setSingleChoiceItems(
+            HINTS,
+            b.num("studyHints", 0),
+            (dialog, which) -> {
+              b.put("studyHints", which);
+              dialog.dismiss();
+              refreshLayout();
+              FixedAlbum.sync(this, false);
+            })
+        .setNegativeButton("取消", null)
+        .setNeutralButton(
+            "自动规则",
+            (d, w) ->
+                new AlertDialog.Builder(this)
+                    .setMessage(
+                        "选择随掌握度变化后，巩固 3 个方向时隐藏中文和罗马音，全部 6"
+                            + " 个方向巩固后只保留插画。有待纠正的方向或没有插画时显示完整提示。不会修改已保存的排版。")
+                    .setPositiveButton("返回", (a, z) -> chooseHints())
+                    .show())
+        .show();
+  }
+
   LinearLayout styles;
   int wallOffset;
   volatile int artTicket;
@@ -1409,6 +1489,19 @@ public class Main extends Activity {
     if (previewView != null) previewView.invalidate();
     if (!onWall || styles == null || clockInfo == null) return;
     Placement p = b.placement(current);
+    if (hintChoice != null) {
+      int setting = b.num("studyHints", 0);
+      boolean paper = previewView != null && previewView.ready && previewView.art == null;
+      int shown = paper ? Caption.FULL : b.captionMode(current);
+      boolean hidden = shown != Caption.FULL;
+      wallTitle.setText(hidden ? "看答案" : wordTitle());
+      wallTitle.setCompoundDrawables(hidden ? icon(3, INK, 20) : null, null, null, null);
+      wallTitle.setCompoundDrawablePadding(dp(9));
+      wallTitle.setTextSize(hidden ? 17 : 19);
+      hintChoice.setText(
+          "学习提示     "
+              + (paper ? "纸面 · 完整提示" : (setting == Caption.AUTO ? "自动 · " : "") + HINTS[shown]));
+    }
     displayStyle(p.style);
     layoutInfo.setText(
         "图片 "
@@ -1468,13 +1561,31 @@ public class Main extends Activity {
     return b.id(current) + "   " + b.word(current)[3] + "   /   " + b.word(current)[5];
   }
 
+  void revealWord(int i) {
+    String[] w = b.word(i);
+    String answer = w[3] + (w[3].equals(w[6]) ? "" : "  ·  " + w[6]);
+    AlertDialog dialog =
+        new AlertDialog.Builder(this)
+            .setTitle(w[0] + "   " + w[1] + "    " + w[2])
+            .setMessage(
+                answer + "\n" + w[4] + "  /  " + b.kana(i) + "  /  " + w[5] + "\n\n" + w[7] + "\n"
+                    + w[8])
+            .setNeutralButton("听单词", null)
+            .setNegativeButton("听例句", null)
+            .setPositiveButton("收起", null)
+            .create();
+    dialog.setOnDismissListener(d -> voice.stop());
+    dialog.show();
+    dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v -> voice.play(i, 4));
+    dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v -> voice.play(i, 7));
+  }
+
   void next(int delta) {
     List<Integer> list = b.range("scope");
     int p = list.indexOf(current);
     current = list.get(p < 0 ? 0 : Math.floorMod(p + delta, list.size()));
-    wallTitle.setText(wordTitle());
-    refreshLayout();
     reloadArt();
+    refreshLayout();
   }
 
   void selectStyle(int style) {
@@ -1523,7 +1634,10 @@ public class Main extends Activity {
     reset("CANVAS    /    " + modeName());
     primary = true;
     onWall = true;
-    wallTitle = heading(wordTitle(), "范围 " + b.range("scope").size() + " 张", () -> go(3));
+    wallTitle = heading("", "范围 " + b.range("scope").size() + " 张", () -> go(3));
+    wallTitle.setMinHeight(dp(48));
+    wallTitle.setGravity(Gravity.CENTER_VERTICAL);
+    wallTitle.setOnClickListener(v -> revealWord(current));
     preview();
     space(10);
     LinearLayout apply = box(true);
@@ -1546,6 +1660,13 @@ public class Main extends Activity {
                           });
                     })));
     cell(apply, action("锁屏轮换", true, this::rotation));
+    hintChoice = label("学习提示", 15, INK);
+    hintChoice.setGravity(Gravity.CENTER_VERTICAL);
+    hintChoice.setMinHeight(dp(48));
+    hintChoice.setCompoundDrawables(null, null, icon(5, MUTE, 16), null);
+    hintChoice.setOnClickListener(v -> chooseHints());
+    add(hintChoice);
+    hairline();
     activeRange = label(rotationStatus(), 13, MUTE);
     add(activeRange);
     activeRange.setVisibility(b.num("mode", 0) == 0 ? View.GONE : View.VISIBLE);

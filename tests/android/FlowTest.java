@@ -40,9 +40,11 @@ public class FlowTest {
   }
 
   boolean click(View v, String label) {
-    if (v instanceof TextView
-        && ((TextView) v).getText().toString().startsWith(label)
-        && v.isClickable()) return v.performClick();
+    if (v instanceof TextView && ((TextView) v).getText().toString().startsWith(label)) {
+      if (v.isClickable()) return v.performClick();
+      if (v.getParent() instanceof View && ((View) v.getParent()).isClickable())
+        return ((View) v.getParent()).performClick();
+    }
     if (v instanceof ViewGroup) {
       ViewGroup g = (ViewGroup) v;
       for (int j = 0; j < g.getChildCount(); j++) if (click(g.getChildAt(j), label)) return true;
@@ -81,7 +83,8 @@ public class FlowTest {
       assertEquals(before, a.b.card(0, 5).save());
       a.go(0);
       a.start(false);
-      assertEquals(5, a.retryMode);
+      assertTrue(a.lesson.task().retry);
+      assertEquals(5, a.activeMode);
       tap("あ");
       advance();
       assertEquals(before, a.b.card(0, 5).save());
@@ -89,7 +92,8 @@ public class FlowTest {
       a.start(false);
       assertEquals(2, a.activeMode);
       tap("ア");
-      assertEquals(0, a.right);
+      assertEquals(1, a.lesson.first);
+      assertEquals(1, a.lesson.errors.size());
       assertTrue(a.done(false));
       assertEquals(0, a.b.level(0));
       a.b.set("firstあ", "2020-01-01");
@@ -104,7 +108,202 @@ public class FlowTest {
       tap("a");
       tap("确认");
       assertTrue(a.done(true));
-      assertEquals(0, a.right);
+      assertEquals(1, a.lesson.first);
+      assertEquals(1, a.lesson.errors.size());
+    }
+  }
+
+  @Test
+  public void mixedRoundPersistsAndDefersErrors() throws Exception {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      a.b.set("scope", Kana.ORDER);
+      int today = a.b.today();
+      for (int n = 0; n < 46; n++) {
+        a.b.put("seen" + a.b.id(n), 2);
+        a.b.set(
+            "first" + a.b.id(n), java.time.LocalDate.now().minusDays(n == 45 ? 15 : 1).toString());
+      }
+      Memory weak = new Memory();
+      weak.review(false, today - 1, false, 17);
+      a.b.set("fs2し", weak.save());
+      a.b.put("retryし", 1);
+      a.current = 11;
+      a.go(0);
+      flush();
+      show("mixedHome");
+      assertEquals(4, a.nav.getChildCount());
+      a.start(true);
+      assertEquals(8, a.lesson.questions.size());
+      assertEquals(45, (int) a.lesson.questions.get(0));
+      assertTrue(a.lesson.questions.contains(11));
+      assertEquals(10, a.lesson.baseCount());
+      assertEquals(6, a.lesson.tasks.get(8).skill);
+      assertEquals(6, a.lesson.tasks.get(9).skill);
+      while (a.lesson.task().i != 11) {
+        a.answer(a.lesson.task().i, true, a.activeMode, "");
+        advance();
+      }
+      assertEquals(2, a.activeMode);
+      a.answer(11, false, 2, "ツ");
+      show("compare");
+      int slot = a.lesson.task().slot;
+      String record = a.b.card(11, 2).save();
+      tap("再试一次");
+      assertNotEquals(slot, a.lesson.task().slot);
+      tap("シ");
+      advance();
+      assertEquals(11, a.lesson.tasks.size());
+      for (int j = 0; j < 2; j++) {
+        a.answer(a.lesson.task().i, true, a.activeMode, "");
+        advance();
+      }
+      assertTrue(a.lesson.task().recall);
+      a.go(0);
+      a.start(true);
+      assertTrue(a.lesson.task().recall);
+      assertEquals(11, a.lesson.task().i);
+      show("recall");
+      tap("シ");
+      advance();
+      assertEquals(record, a.b.card(11, 2).save());
+      while (a.quiz) {
+        a.answer(a.lesson.task().i, true, a.activeMode, "");
+        advance();
+      }
+      assertEquals(10, a.b.num("attempts" + a.b.day(), 0));
+      assertEquals(9, a.lesson.first);
+      assertEquals(1, a.lesson.recalled);
+      assertTrue(a.done(true));
+      assertNull(a.pending(true));
+      show("mixedSummary");
+      tap("し    シ");
+      flush();
+      assertEquals(11, a.previewView.index);
+      a.onBackPressed();
+      assertEquals(1, a.tab);
+      assertEquals(1, a.b.num("days", 0));
+      tap("回到今天");
+    }
+  }
+
+  @Test
+  public void smallGroupAndUpgrade() {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      Book b = a.b;
+      String scope = "あいうえお";
+      b.set("scope", scope);
+      for (int i = 0; i < 5; i++) {
+        b.put("seen" + b.id(i), 2);
+        b.set("first" + b.id(i), java.time.LocalDate.now().minusDays(1).toString());
+      }
+      a.start(true);
+      for (int n = 0; n < 10; n += 2) {
+        Lesson.Task one = a.lesson.tasks.get(n), two = a.lesson.tasks.get(n + 1);
+        assertEquals(one.i, two.i);
+        assertTrue(Memory.core(one.skill) && Memory.core(two.skill));
+        assertNotEquals(one.skill, two.skill);
+      }
+      a.go(0);
+      String prior = Round.save(b.day(), scope, scope, 2, 1);
+      b.set("pendingReview", prior);
+      b.set("pendingReviewStep", prior + "|1|6|true");
+      a.start(true);
+      assertEquals(2, a.lesson.task().i);
+      assertTrue(a.lesson.task().retry);
+      assertEquals(6, a.activeMode);
+      a.answer(2, true, 6, "u");
+      advance();
+      assertTrue(a.pending(true).legacy);
+      assertEquals(3, a.lesson.task().i);
+      b.set("scope", "あいうえ");
+      assertNull(a.pending(true));
+    }
+  }
+
+  @Test
+  public void quietPairsAndRecallSpacing() {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      a.b.set("scope", "あいうえお");
+      a.start(false);
+      tap("下一个假名");
+      tap("开始答题");
+      tap("不方便听音");
+      assertEquals(9, a.activeMode);
+      assertEquals(2, a.lesson.tasks.get(1).skill);
+      a.answer(0, false, 9, "い");
+      tap("再试一次");
+      tap("あ");
+      advance();
+      assertEquals(2, a.activeMode);
+      assertEquals(1, a.lesson.tasks.get(2).i);
+      assertEquals(1, a.lesson.tasks.get(3).i);
+      Lesson saved = a.pending(false);
+      assertTrue(saved.quiet);
+      assertTrue(saved.tasks.get(4).recall);
+      assertEquals(9, saved.tasks.get(4).skill);
+      assertEquals(0, saved.tasks.get(4).i);
+      assertEquals(0, a.b.card(0, 5).last);
+      assertTrue(saved.tasks.get(5).introduce);
+      a.go(0);
+      a.start(false);
+      tap("ア");
+      advance();
+      assertEquals(9, a.activeMode);
+    }
+  }
+
+  @Test
+  public void wallpaperHints() throws Exception {
+    try (var ctrl = Robolectric.buildActivity(Main.class).setup()) {
+      a = ctrl.get();
+      Book b = a.b;
+      a.openWall(11);
+      flush();
+      String layout = b.placement(11).encode();
+      String full = b.signature(11);
+      assertEquals(Caption.FULL, b.captionMode(11));
+      tap("学习提示");
+      var dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+      assertTrue(dialog.isShowing());
+      dialog.getListView().performItemClick(null, Caption.AUTO, Caption.AUTO);
+      assertEquals(Caption.AUTO, b.num("studyHints", 0));
+      assertEquals(full, b.signature(11));
+      int count = 0;
+      for (int m : Memory.MODES) {
+        Memory c = new Memory();
+        c.review(true, b.today() - 4, false, -1);
+        c.review(true, b.today(), false, -1);
+        b.set("fs" + m + "し", c.save());
+        if (++count == 3) {
+          assertEquals(Caption.JAPANESE, b.captionMode(11));
+          assertNotEquals(full, b.signature(11));
+          a.refreshLayout();
+          show("wallJapanese");
+          tap("看答案");
+          var answer = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+          assertTrue(answer.isShowing());
+          TextView message = answer.findViewById(android.R.id.message);
+          assertTrue(message.getText().toString().contains(b.word(11)[8]));
+          answer.dismiss();
+          assertEquals(Caption.AUTO, b.num("studyHints", 0));
+        }
+      }
+      assertEquals(Caption.SCENE, b.captionMode(11));
+      assertEquals(0, b.captionHeight(11, true));
+      assertTrue(b.captionHeight(11, false) > 0);
+      a.refreshLayout();
+      show("wallScene");
+      assertEquals("看答案", a.wallTitle.getText().toString());
+      Memory miss = b.card(11, 2);
+      miss.review(false, b.today(), false, 17);
+      b.set("fs2し", miss.save());
+      assertEquals(Caption.FULL, b.captionMode(11));
+      assertEquals(layout, b.placement(11).encode());
+      assertEquals(full, b.signature(11));
+      assertEquals(Placement.NONE, b.placement(11).hit(500, Placement.BASE, 0, 30));
     }
   }
 
@@ -164,7 +363,7 @@ public class FlowTest {
         if (n == 0) show("pairing");
         tap(a.b.word(n)[1]);
         advance();
-        assertEquals(n + 1, a.right);
+        assertEquals(2 * (n + 1), a.lesson.first);
       }
       show("answer");
       assertEquals(a.b.day(), a.b.get("done", ""));
@@ -173,7 +372,7 @@ public class FlowTest {
       a.begin(java.util.Collections.singletonList(0), 0);
       show("sounds");
       listenAndChoose(0);
-      assertEquals(1, a.right);
+      assertEquals(1, a.lesson.first);
       a.go(1);
       a.kanaPage.chart();
       show("chart");
@@ -197,8 +396,11 @@ public class FlowTest {
       assertTrue(a.clockInfo.isShown());
       tap("调整布局与时钟留白");
       assertFalse(a.clockInfo.isShown());
-      a.go(3);
+      a.go(1);
+      tap("词库与学习范围");
       tap("逐词编辑");
+      a.onBackPressed();
+      assertEquals(1, a.tab);
       a.go(4);
       show("settings");
       tap("模型接口");

@@ -6,7 +6,7 @@ try {
     $java = if ($jdk) { Join-Path $jdk.FullName 'bin/java.exe' } else { 'java' }
     $javac = if ($jdk) { Join-Path $jdk.FullName 'bin/javac.exe' } else { 'javac' }
     New-Item -ItemType Directory -Path 'out/lesson' -Force | Out-Null
-    & $javac -encoding UTF-8 -d out/lesson src/Memory.java experiments/lesson/Trial.java
+    & $javac -encoding UTF-8 -d out/lesson src/Memory.java src/ReviewPlan.java experiments/lesson/Trial.java
     if ($LASTEXITCODE) { throw 'Could not compile the experiment.' }
     & $java -cp out/lesson ink.glance.study.Trial out/lesson/daily.csv
     if ($LASTEXITCODE) { throw 'Simulation failed.' }

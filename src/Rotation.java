@@ -60,6 +60,8 @@ public class Rotation extends Service {
             || key.startsWith("art")
             || key.startsWith("jp")
             || key.startsWith("cn")
+            || key.equals("studyHints")
+            || key.startsWith("retry")
             || key.startsWith("score")) refresh();
       };
 

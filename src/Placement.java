@@ -49,7 +49,7 @@ final class Placement {
   int hit(float px, float py, int height, float tolerance) {
     boolean boundary = Math.abs(py - top * 21) <= tolerance;
     if (boundary && (px < 45 || px > 955)) return CLOCK;
-    if (Math.abs(px - 500 - offset) < 480 * widthScale() + 10
+    if (height>0 && Math.abs(px - 500 - offset) < 480 * widthScale() + 10
         && py >= BASE + shift - height * size - tolerance * .3f
         && py <= BASE + shift + tolerance * .3f) return TEXT;
     return boundary ? CLOCK : NONE;

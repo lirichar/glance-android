@@ -2,6 +2,8 @@
 
 这个目录单独运行，不会编入 APK，也不访问手机、账户、密钥或学习数据。
 
+Android 0.12 的「今日」直接使用原生练习页。选 5 个以内的假名时采用 B 的双向出题思路，超过 5 个时用 C 穿插排课。实验与 App 共用 src/ReviewPlan.java 的方向选择与 C 排课规则。真实练习允许静音、提前复习和断点续答，实验只模拟按期完整作答。下列 A、B、C 名称和数据仍对应最初实验。
+
 在仓库根目录用 PowerShell 运行 `./experiments/lesson/run.ps1 -CheckUI`。需要 JDK 17、Node.js 18+，可选的界面检查使用独立的无头 Chrome，可通过环境变量 CHROME_PATH 指定可执行文件。省去 -CheckUI 时不需要 Chrome。生成物在 out/lesson，Glance.html 可以离线打开。daily.csv 是逐日模拟，summary.json 是汇总。
 
 ## 先试哪种

@@ -69,7 +69,7 @@ final class WallPreview extends View {
     if (!full || live != null) {
       float y = bounds.top + bounds.height() * p.top / 100f;
       float x =
-          p.hit(500, p.top * 21, Caption.height(book.word(index)), 0) == Placement.TEXT
+          p.hit(500, p.top * 21, book.captionHeight(index, art != null), 0) == Placement.TEXT
               ? bounds.left + bounds.width() * .035f
               : bounds.centerX();
       pen.setColor(0xdfffffff);
@@ -173,7 +173,10 @@ final class WallPreview extends View {
       live = null;
       target =
           start.hit(
-              planeX(downX), planeY(downY), Caption.height(book.word(index)), units(15 * density));
+              planeX(downX),
+              planeY(downY),
+              book.captionHeight(index, art != null),
+              units(15 * density));
       if (target == Placement.NONE && art != null && planeY(downY) > start.top * 21)
         target = Placement.IMAGE;
       if (target != Placement.NONE) getParent().requestDisallowInterceptTouchEvent(true);
@@ -197,7 +200,7 @@ final class WallPreview extends View {
             start.hit(
                 planeX(downX),
                 planeY(downY),
-                Caption.height(book.word(index)),
+                book.captionHeight(index, art != null),
                 units(10 * density));
         target =
             target == Placement.TEXT || focus == Placement.TEXT || art == null

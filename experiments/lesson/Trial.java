@@ -4,8 +4,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 
-// Offline experiment, separate from the app and user records. Compile together with
-// src/Memory.java.
+// Offline experiment, separate from the app and user records. Compile with Memory and ReviewPlan.
 public class Trial {
   static final int CAP = 5, DAYS = 180;
 
@@ -49,29 +48,9 @@ public class Trial {
     return false;
   }
 
-  // Same priorities as Book.nextSkill. A newly introduced direction has no scheduled due date.
   int skill(int i) {
-    int best = -1, selected = -1;
-    for (int j = 0; j < 6; j++) {
-      int m = Memory.MODES[(seen[i] + j) % 6];
-      Memory c = cards[i][m];
-      if (c.due > day) continue;
-      int score = c.retry > 0 ? 500 : c.last > 0 ? 300 + (int) (100 * (1 - c.recall(day))) : 200;
-      if (score > best) {
-        selected = m;
-        best = score;
-      }
-    }
-    return selected;
-  }
-
-  int oldest(int i, boolean mistakes) {
-    int date = Integer.MAX_VALUE;
-    for (int m : Memory.MODES) {
-      Memory c = cards[i][m];
-      if (c.last > 0 && c.due <= day && (!mistakes || c.retry > 0)) date = Math.min(date, c.due);
-    }
-    return date;
+    int m = ReviewPlan.skill(cards[i], seen[i], day, -1, false);
+    return cards[i][m].due > day ? -1 : m;
   }
 
   List<Integer> select() {
@@ -84,27 +63,9 @@ public class Trial {
             .thenComparingInt(this::hits));
     if (plan == Plan.BLOCK && day % 2 == 0) q.sort(Comparator.comparingInt(i -> i / 5));
     if (plan != Plan.MIX) return q.subList(0, Math.min(q.size(), CAP));
-    // Four slots for early pairs, three for due errors / overdue items, one for coverage.
-    List<Integer> out = new ArrayList<>();
-    for (int j = 0; j < 8 && !q.isEmpty(); j++) {
-      Comparator<Integer> priority;
-      if (j < 4)
-        priority =
-            Comparator.<Integer>comparingInt(i -> hits(i) == 12 ? Integer.MAX_VALUE : i / 2)
-                .thenComparingInt(i -> last[i]);
-      else if (j < 7)
-        priority =
-            Comparator.<Integer>comparingInt(i -> oldest(i, true))
-                .thenComparingInt(i -> oldest(i, false))
-                .thenComparingInt(i -> last[i]);
-      else priority = Comparator.comparingInt(i -> last[i]);
-      if (q.stream().anyMatch(i -> day - last[i] >= 10))
-        priority = Comparator.comparingInt(i -> last[i]);
-      Integer pick = Collections.min(q, priority);
-      out.add(pick);
-      q.remove(pick);
-    }
-    return out;
+    List<ReviewPlan.Candidate> choices = new ArrayList<>();
+    for (int i : q) choices.add(new ReviewPlan.Candidate(i, i, last[i], cards[i], day));
+    return ReviewPlan.mixed(choices, day);
   }
 
   void run(PrintWriter file) {

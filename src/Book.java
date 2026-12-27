@@ -100,24 +100,14 @@ class Book {
     return weight;
   }
 
+  Memory[] skills(int i) {
+    Memory[] cards = new Memory[Memory.LABEL.length];
+    for (int m : Memory.MODES) cards[m] = card(i, m);
+    return cards;
+  }
+
   int nextSkill(int i, boolean errors) {
-    int day = today(), best = -1, selected = 0;
-    int start = num("seen" + id(i), 0) % 6;
-    for (int j = 0; j < 6; j++) {
-      int m = Memory.MODES[(j + start) % 6];
-      Memory c = card(i, m);
-      int priority =
-          c.retry > 0 && (errors || c.due <= day)
-              ? 500
-              : c.last > 0 && c.due <= day
-                  ? 300 + (int) (100 * (1 - c.recall(day)))
-                  : c.last == 0 ? 200 : Math.max(0, 100 - (c.due - day));
-      if (priority > best) {
-        selected = m;
-        best = priority;
-      }
-    }
-    return selected;
+    return ReviewPlan.skill(skills(i), num("seen" + id(i), 0), today(), -1, errors);
   }
 
   int retries(int i) {
@@ -282,6 +272,23 @@ class Book {
     return new float[] {image.getWidth() * scale, image.getHeight() * scale * 2100f / height};
   }
 
+  int captionMode(int i) {
+    int setting = num("studyHints", Caption.FULL);
+    if (setting != Caption.AUTO) return setting;
+    int count = 0;
+    for (int m : Memory.MODES) {
+      Memory current = card(i, m);
+      if (current.retry > 0) return Caption.FULL;
+      if (current.passed == 2) count++;
+    }
+    return count == 6 ? Caption.SCENE : count >= 3 ? Caption.JAPANESE : Caption.FULL;
+  }
+
+  int captionHeight(int i, boolean hasArt) {
+    int hint = hasArt ? captionMode(i) : Caption.FULL;
+    return hint == Caption.SCENE ? 0 : hint == Caption.JAPANESE ? 250 : Caption.height(word(i));
+  }
+
   void draw(Canvas g, float width, float h, int i, Bitmap b, Placement layout) {
     g.save();
     g.scale(width / 1000f, width / 1000f);
@@ -320,7 +327,7 @@ class Book {
     g.translate(500 + layout.offset, bottom);
     g.scale(sx, sy);
     g.translate(-500, -bottom);
-    Caption.paint(
+    Caption.paintStudy(
         new Caption.Surface() {
           public void fade(int start, int end) {
             t.setShader(
@@ -364,7 +371,8 @@ class Book {
         a,
         kana(i),
         layout.style == 1,
-        layout.shift);
+        layout.shift,
+        b == null ? Caption.FULL : captionMode(i));
     g.restore();
     g.restore();
   }
@@ -380,13 +388,15 @@ class Book {
   }
 
   String signature(int i) {
+    int hint = captionMode(i);
     return layoutKey(i)
         + "|"
         + placement(i).encode()
         + "|"
         + Arrays.toString(word(i))
         + "|"
-        + aspect();
+        + aspect()
+        + (hint == Caption.FULL ? "" : "|" + hint);
   }
 
   static synchronized void apply(Book book, int i) throws IOException {

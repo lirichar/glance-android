@@ -117,39 +117,54 @@ class Check {
       String[] word = entry.split(" ");
       for (boolean card : new boolean[] {false, true})
         for (int shift : new int[] {0, -252}) {
-          Caption.paint(
-              new Caption.Surface() {
-                public void fade(int start, int end) {
-                  assert start > 903 && end < 1764;
-                }
+          for (int mode : new int[] {Caption.FULL, Caption.JAPANESE, Caption.SCENE}) {
+            StringBuilder content = new StringBuilder();
+            Caption.paintStudy(
+                new Caption.Surface() {
+                  public void fade(int start, int end) {
+                    assert start > 903 && end < 1764;
+                  }
 
-                public void panel(int x, int y, int w, int h) {
-                  assert y > 903 && y + h <= 1764;
-                }
+                  public void panel(int x, int y, int w, int h) {
+                    assert y > 903 && y + h <= 1764;
+                  }
 
-                public void rule(int x, int y, int x2, int y2) {
-                  assert y > 903 && y2 <= 1764;
-                }
+                  public void rule(int x, int y, int x2, int y2) {
+                    assert y > 903 && y2 <= 1764;
+                  }
 
-                public void label(
-                    String text,
-                    int x,
-                    int y,
-                    int w,
-                    int size,
-                    boolean bold,
-                    boolean centered,
-                    int color) {
-                  assert x >= 0 && x + w <= 1000 && y - size > 903 && y + size * .35 < 1764 : text;
-                }
-              },
-              word,
-              word[4],
-              card,
-              shift);
+                  public void label(
+                      String text,
+                      int x,
+                      int y,
+                      int w,
+                      int size,
+                      boolean bold,
+                      boolean centered,
+                      int color) {
+                    content.append(text);
+                    assert x >= 0 && x + w <= 1000 && y - size > 903 && y + size * .35 < 1764
+                        : text;
+                  }
+                },
+                word,
+                word[4],
+                card,
+                shift,
+                mode);
+            String result = content.toString();
+            if (mode == Caption.SCENE) assert result.isEmpty();
+            else {
+              assert result.contains(word[0])
+                  && result.contains(word[1])
+                  && result.contains(word[7]);
+              assert result.contains(word[2]) == (mode == Caption.FULL);
+              assert result.contains(word[8]) == (mode == Caption.FULL);
+            }
+          }
         }
     }
-    System.out.println("184 caption bounds checks OK.");
+    System.out.println("552 caption bounds and content checks OK.");
     for (int top = 16; top <= 43; top++) {
       Placement origin = new Placement(top, 0);
       assert origin.drag(Placement.CLOCK, 9999).top == 43;

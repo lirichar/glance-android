@@ -21,6 +21,31 @@ final class Caption {
   }
 
   static final int INK = 0xff111316, GRAY = 0xff464950;
+  static final int FULL = 0, JAPANESE = 1, SCENE = 2, AUTO = 3;
+
+  static void paintStudy(
+      Surface s, String[] a, String katakana, boolean card, int shift, int hint) {
+    if (hint == SCENE) return;
+    if (hint != JAPANESE) {
+      paint(s, a, katakana, card, shift);
+      return;
+    }
+    int y = Placement.BASE + shift - 250;
+    if (card) s.panel(43, y, 914, 250);
+    else s.fade(y - 122, y + 60);
+    s.label(a[0] + "  " + a[1], 68, y + 88, 225, 70, true, true, INK);
+    s.rule(305, y + 30, 305, y + 100);
+    s.label(
+        a[3] + (a[3].equals(a[4]) ? "" : "    " + a[4]), 340, y + 83, 560, 54, true, false, INK);
+    String text = a[7].replace('\n', ' ');
+    int split = (text.length() + 1) / 2;
+    if (text.length() <= 18) s.label(text, 80, y + 183, 840, 48, false, false, INK);
+    else {
+      if (Character.isLowSurrogate(text.charAt(split))) split++;
+      s.label(text.substring(0, split), 80, y + 157, 840, 42, false, false, INK);
+      s.label(text.substring(split), 80, y + 211, 840, 42, false, false, INK);
+    }
+  }
 
   static int height(String[] a) {
     if (a[3].length() <= 2
